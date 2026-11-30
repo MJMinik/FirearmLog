@@ -20,6 +20,15 @@ const FIRE_LABEL: Record<DrillDef['fire'], string> = {
   live: 'Live fire', dry: 'Dry fire', both: 'Live & dry'
 };
 
+/** The drill that was open when this screen was last left, kept on its own
+ *  history entry (see `remember` in DrillsScreen). Null on a fresh visit. */
+function rememberedDrill(): string | null {
+  try {
+    const v = (history.state as { drillsOpen?: unknown } | null)?.drillsOpen;
+    return typeof v === 'string' ? v : null;
+  } catch { return null; }
+}
+
 export function DrillsScreen({ refreshKey, onBack, openForm, openHistory, openTempo }: {
   refreshKey: number; onBack: () => void; openForm: (id?: string) => void;
   openHistory: (name: string) => void;
@@ -28,7 +37,22 @@ export function DrillsScreen({ refreshKey, onBack, openForm, openHistory, openTe
   openTempo: (stage?: number) => void;
 }) {
   const [drills, setDrills] = useState<DrillDef[]>([]);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  // 30 Nov 2026, Michael's tap test: Smoke & Hope open, View your history,
+  // Back, and the screen was BLANK until he dragged it. Coming back, this
+  // screen is built again from nothing: the open drill was closed, so the
+  // page was suddenly shorter by that drill's long description, and the
+  // phone was left scrolled to where the Steel section USED to be, past the
+  // end of the page. (Chromium lands at the top instead; the blank itself was
+  // seen on his iPhone only.) So the open drill is remembered on THIS
+  // screen's own history entry, the same place the browser keeps Back's
+  // target, and on the way back it is reopened and brought into view. A
+  // fresh visit to Drills has a new entry with nothing remembered, and opens
+  // at the top as before.
+  const [expanded, setExpanded] = useState<string | null>(() => rememberedDrill());
+  const restoreId = useRef<string | null>(expanded);
+  const remember = () => {
+    try { history.replaceState({ ...(history.state as object | null), drillsOpen: expanded }, ''); } catch { /* history unavailable: Back still works, just from the top */ }
+  };
   const [q, setQ] = useState('');
   const [error, setError] = useState(false);
   const [nonce, setNonce] = useState(0);
@@ -47,6 +71,18 @@ export function DrillsScreen({ refreshKey, onBack, openForm, openHistory, openTe
     return () => { alive = false; };
   }, [refreshKey, nonce]);
 
+  // Once the list is on screen, put the reopened drill back in view. Runs
+  // once per visit, and only when a drill was remembered.
+  useEffect(() => {
+    const id = restoreId.current;
+    if (!id || drills.length === 0) return;
+    restoreId.current = null;
+    if (!drills.some((d) => d.id === id)) { setExpanded(null); return; }
+    requestAnimationFrame(() => {
+      document.querySelector(`[data-drill-row="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' });
+    });
+  }, [drills]);
+
   if (error) return <ScreenError onRetry={() => setNonce((n) => n + 1)} />;
 
   return (
@@ -56,13 +92,13 @@ export function DrillsScreen({ refreshKey, onBack, openForm, openHistory, openTe
         <span />
       </div>
       <h1 className="large-title">Drills <InfoTip title="Drills">Your drill library, grouped by the skill each drill trains — draw, reloads, transitions, and so on, with the eight Steel Challenge stages kept together. Each drill is also tagged by gun type and dry/live, so the session picker shows the right ones. Tap a drill to read how to run it and see your history on it, or "+ Add Drill" to create your own. The Steel Challenge tempo trainer plays the pace for a class: open it from the button at the top of this screen, or from the Tempo button on any Steel Challenge stage.</InfoTip></h1>
-      <button className="button" onClick={() => openForm()}>+ Add Drill</button>
+      <button className="button" onClick={() => { remember(); openForm(); }}>+ Add Drill</button>
       {/* 20 Nov 2026, Michael after the tempo tap test: "All components work
           really well but access is difficult." The eight stage buttons sit in
           the LAST section of this screen, each behind a tap on its row; this
           one is on the first screenful. The stage is chosen on the Tempo
           screen itself. */}
-      <button className="button secondary" style={{ marginTop: 8 }} onClick={() => openTempo()}>Steel Challenge tempo trainer</button>
+      <button className="button secondary" style={{ marginTop: 8 }} onClick={() => { remember(); openTempo(); }}>Steel Challenge tempo trainer</button>
       {drills.length > 8 && <ListSearch value={q} onChange={setQ} placeholder="Search drills" />}
       {/* F5: a real empty state. The stock library (F4) makes this rare, not
           impossible — a user can delete every drill. */}
@@ -103,7 +139,8 @@ export function DrillsScreen({ refreshKey, onBack, openForm, openHistory, openTe
                 const steelStage = steelStageIndexForDrill(d.id);
                 return (
                   <div key={d.id}>
-                    <button className="row-tap" aria-expanded={open}
+                    <button className="row-tap" aria-expanded={open} data-drill-row={d.id}
+                      style={{ scrollMarginTop: 72 }}
                       onClick={() => setExpanded(open ? null : d.id)}>
                       <span className="label">
                         {d.name}
@@ -120,14 +157,14 @@ export function DrillsScreen({ refreshKey, onBack, openForm, openHistory, openTe
                             come FIRST on every drill, the reading after them, so
                             they are in the same place whatever the length. */}
                         <div style={{ marginBottom: 8 }}>
-                          <button className="link-btn" onClick={() => openHistory(d.name)}>View your history ›</button>
+                          <button className="link-btn" onClick={() => { remember(); openHistory(d.name); }}>View your history ›</button>
                         </div>
                         <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
                           {steelStage >= 0 && (
                             <button className="button secondary" style={{ flex: 1 }}
-                              onClick={() => openTempo(steelStage)}>Tempo</button>
+                              onClick={() => { remember(); openTempo(steelStage); }}>Tempo</button>
                           )}
-                          <button className="button secondary" style={{ flex: 1 }} onClick={() => openForm(d.id)}>Edit Drill</button>
+                          <button className="button secondary" style={{ flex: 1 }} onClick={() => { remember(); openForm(d.id); }}>Edit Drill</button>
                         </div>
                         {d.fullDescription && <p className="note-text">{d.fullDescription}</p>}
                         {d.scoring && <p className="report-note">Scoring: {d.scoring}</p>}

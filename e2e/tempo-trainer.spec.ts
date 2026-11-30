@@ -1022,7 +1022,10 @@ test.describe('Tempo trainer: nothing is kept', () => {
     expect(await snapshot(), 'the Tempo screen stored nothing').toEqual(before);
 
     // Back in through the same button: everything is at its defaults again.
-    await main(page).locator('button.row-tap').filter({ hasText: 'Steel Challenge: Smoke & Hope' }).first().click();
+    // (30 Nov 2026: Drills now comes back with the drill you left still open,
+    // so the row is not tapped a second time; see e2e/drills-return.spec.ts.)
+    await expect(main(page).locator('button.row-tap').filter({ hasText: 'Steel Challenge: Smoke & Hope' }).first())
+      .toHaveAttribute('aria-expanded', 'true', { timeout: 15_000 });
     await main(page).getByRole('button', { name: 'Tempo', exact: true }).click();
     await expect(tempoTitle(page)).toBeVisible();
     await expect(divisionSelect(page)).toHaveValue('Rimfire Pistol Optics');
