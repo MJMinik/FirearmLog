@@ -41,7 +41,18 @@ export const REFERENCES: ReferenceEntry[] = [
       'Inspect the recoil spring for kinks or set',
       'Confirm sight/optic screws are tight'
     ],
-    guidance: 'A fitted 2011 likes to be clean and very wet. Wipe and re-oil after each range day, deep clean around every 3,000 rounds, and treat the recoil spring as a consumable — most 2011 shooters swap it about every 5,000 rounds. Your build sheet and Atlas’s guidance win over anything here.',
+    // Recoil-spring sentence corrected 30 Nov 2026 (Michael: "correct recoil
+    // spring line in care guide with source named"). It said "most 2011
+    // shooters swap it about every 5,000 rounds", a community figure. Atlas's
+    // own listing gives three intervals by power factor; they were read live
+    // in Chrome that day at Perfect Zero, Atlas's parts store (Atlas's home
+    // page sends its shop there; the old atlasgunworks.com/product pages now
+    // return "Page not found"). The source is NAMED IN WORDS with no tappable
+    // link to a shop page (his decision 5 the same day, the platform seat's
+    // reason: a link from the app to a page that sells gun parts). The
+    // reminder number stays 5,000, the shortest of the three, so nobody's
+    // alerts moved; a gun's own "Recoil spring every … rounds" box overrides it.
+    guidance: 'A fitted 2011 likes to be clean and very wet. Wipe and re-oil after each range day and deep clean around every 3,000 rounds. For its own 5-inch recoil springs, Atlas lists a replacement every 10,000 rounds for Limited 9mm (minor power factor), every 8,000 for Limited .40 S&W (major) and every 5,000 for Open 9mm/.38 Super Comp (major), or sooner if the spring has lost more than half a pound. The reminder here uses the shortest of those, 5,000 rounds; to use another, fill in "Recoil spring every … rounds" on the gun. Source: Atlas Gunworks, "5 Pack Color Coded Premium Recoil Springs" listing at Perfect Zero (Atlas’s parts store), read 30 November 2026. Your build sheet and Atlas’s guidance win over anything here.',
     links: [{ label: 'Atlas Gunworks support', url: 'https://atlasgunworks.com' }]
   },
   {
