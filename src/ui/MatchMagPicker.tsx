@@ -20,7 +20,7 @@ import { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import type { Magazine, Match } from '../lib/types.ts';
 import { getAll } from '../lib/db.ts';
 import { splitRounds } from '../lib/mags.ts';
-import { CONDITION_TAGS } from '../lib/magConditions.ts';
+import { MagConditionField } from './MagConditionField.tsx';
 import { Icon } from './Icon.tsx';
 
 export interface MatchMagPatch {
@@ -258,15 +258,13 @@ export function MatchMagPicker({
                   )}
                 </div>
                 {on && (
-                  <label className="field small">Condition
-                    {/* Named per mag -- two bare "Condition" selects would be
-                        indistinguishable to a screen reader (and to a test)
-                        the moment two mags are picked; same pattern as the
-                        "Rounds through X" input above. */}
-                    <select aria-label={`Condition for ${m.label}`} value={tags[m.id] ?? ''} onChange={(e) => setTag(m.id, e.target.value)}>
-                      {CONDITION_TAGS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                    </select>
-                  </label>
+                  // Named per mag -- two bare "Condition" controls would be
+                  // indistinguishable to a screen reader (and to a test) the
+                  // moment two mags are picked; same pattern as the
+                  // "Rounds through X" input above.
+                  <MagConditionField value={tags[m.id] ?? ''}
+                    selectLabel={`Condition for ${m.label}`} addLabel={`Add condition for ${m.label}`}
+                    onChange={(tag) => setTag(m.id, tag)} />
                 )}
               </Fragment>
             );
@@ -287,11 +285,10 @@ export function MatchMagPicker({
                       onChange={(e) => editMagCount(id, e.target.value)} />
                   )}
                 </div>
-                <label className="field small">Condition
-                  <select aria-label={`Condition for ${m?.label ?? 'a deleted magazine'}`} value={tags[id] ?? ''} onChange={(e) => setTag(id, e.target.value)}>
-                    {CONDITION_TAGS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                  </select>
-                </label>
+                <MagConditionField value={tags[id] ?? ''}
+                  selectLabel={`Condition for ${m?.label ?? 'a deleted magazine'}`}
+                  addLabel={`Add condition for ${m?.label ?? 'a deleted magazine'}`}
+                  onChange={(tag) => setTag(id, tag)} />
               </Fragment>
             );
           })}

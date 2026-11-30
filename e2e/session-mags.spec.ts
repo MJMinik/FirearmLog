@@ -56,7 +56,7 @@ async function startSessionWithGun(page: import('@playwright/test').Page, rounds
  */
 async function pickMags(page: import('@playwright/test').Page, all: string[], want: string[]): Promise<void> {
   for (const label of all) {
-    const btn = page.getByRole('button', { name: label });
+    const btn = page.locator('button.gun-toggle', { hasText: label });
     const pressed = (await btn.getAttribute('aria-pressed')) === 'true';
     if (pressed !== want.includes(label)) await btn.click();
   }
@@ -91,14 +91,14 @@ test.describe('Per-session magazine tracking', () => {
     await startSessionWithGun(page, '60');
     await page.locator('.session-mags .checklist-disclosure').click();
     for (const label of ALL_MAGS) {
-      await expect(page.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('button.gun-toggle', { hasText: label })).toHaveAttribute('aria-pressed', 'false');
     }
     await expect(page.locator('.mag-suggest')).toHaveText('Same mags as last time');
     await expect(page.locator('.mag-suggest-list')).toHaveText('DR9-1, DR9-2');
     await page.locator('.mag-suggest').click();
-    await expect(page.getByRole('button', { name: 'DR9-1' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: 'DR9-2' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: 'DR9-3' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-1' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-2' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-3' })).toHaveAttribute('aria-pressed', 'false');
     // The offer withdraws once taken — it only ever fills an empty selection.
     await expect(page.locator('.mag-suggest')).toHaveCount(0);
   });
@@ -222,8 +222,8 @@ test.describe('Per-session magazine tracking', () => {
     await openGunsSection(page);
     await page.getByRole('button', { name: 'Live practice' }).click();
     await page.locator('.session-mags .checklist-disclosure').click();
-    await expect(page.getByRole('button', { name: 'DR9-1' })).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByRole('button', { name: 'DR9-2' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-1' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-2' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   // Owner decision, session 75 (July 23 2026): saved sessions load with their
@@ -255,9 +255,9 @@ test.describe('Per-session magazine tracking', () => {
     // Tapping Show reveals the saved picks still checked.
     await disclosure.click();
     await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('button', { name: 'DR9-1' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: 'DR9-3' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: 'DR9-2' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-1' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-3' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-2' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   // Owner decision, session 75: opening a saved session's Magazines section
@@ -281,8 +281,8 @@ test.describe('Per-session magazine tracking', () => {
 
     // Tapping Show does not pre-check anything.
     await disclosure.click();
-    await expect(page.getByRole('button', { name: 'DR9-1' })).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByRole('button', { name: 'DR9-2' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-1' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-2' })).toHaveAttribute('aria-pressed', 'false');
 
     // Hide, then ‹ Cancel: merely opening/closing the section must not dirty
     // the form, so Cancel exits directly with NO discard sheet.
@@ -306,7 +306,7 @@ test.describe('Per-session magazine tracking', () => {
     await page.locator('.session-mags .checklist-disclosure').click();
     await expect(page.locator('.mag-suggest')).toBeVisible();
     for (const label of ALL_MAGS) {
-      await expect(page.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('button.gun-toggle', { hasText: label })).toHaveAttribute('aria-pressed', 'false');
     }
     await page.locator('.navbar-action').click();
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
@@ -323,7 +323,7 @@ test.describe('Per-session magazine tracking', () => {
     await page.locator('.session-mags .checklist-disclosure').click();
     await expect(page.locator('.mag-suggest')).toHaveCount(0);
     for (const label of ALL_MAGS) {
-      await expect(page.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('button.gun-toggle', { hasText: label })).toHaveAttribute('aria-pressed', 'false');
     }
     await page.getByRole('button', { name: '‹ Cancel' }).click();
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
@@ -363,10 +363,10 @@ test.describe('Per-session magazine tracking', () => {
     // The offer is there, and it is still an offer — nothing is checked yet.
     await page.locator('.session-mags .checklist-disclosure').click();
     for (const label of ALL_MAGS) {
-      await expect(page.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('button.gun-toggle', { hasText: label })).toHaveAttribute('aria-pressed', 'false');
     }
     await page.locator('.mag-suggest').click();
-    await expect(page.getByRole('button', { name: 'DR9-1' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-1' })).toHaveAttribute('aria-pressed', 'true');
 
     // Saving the now-logged session is what moves the derived lifetime: the
     // plan itself spent no rounds, so the whole 80 arrives at once, 20 each.
@@ -390,6 +390,13 @@ test.describe('Per-session magazine tracking', () => {
     // there is no accessible way to scope it to "DR9-1's" specifically
     // (mirrors match-mags.spec.ts), which is why this test only ever picks
     // one mag.
+    // 30 Nov 2026: the dropdown no longer opens by itself; "Add condition"
+    // opens it for that one mag.
+    await expect(magSection.locator('select')).toHaveCount(0);
+    const add = magSection.getByRole('button', { name: /^Add condition for DR9-1 with / });
+    await expect(add).toHaveText('Add condition');
+    await add.click();
+    await expect(magSection.locator('select')).toBeFocused();
     await magSection.locator('select').selectOption({ label: 'Mud' });
 
     await page.locator('.navbar-action').click();
@@ -401,6 +408,7 @@ test.describe('Per-session magazine tracking', () => {
     await openGunsSection(page);
     await magSection.locator('.checklist-disclosure').click();
     await expect(magSection.locator('select')).toHaveValue('mud');
+    await expect(magSection.getByRole('button', { name: /Add condition/ })).toHaveCount(0);
     await page.getByRole('button', { name: '‹ Cancel' }).click();
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
@@ -422,10 +430,15 @@ test.describe('Per-session magazine tracking', () => {
     await seedDemo(page);
     await startSessionWithGun(page, '25');
 
-    // Live fire: pick a mag and confirm its Condition select is there.
+    // Live fire: pick two mags. No dropdown opens by itself (30 Nov 2026);
+    // each mag offers its own "Add condition", and one tap opens one dropdown.
     await page.locator('.session-mags .checklist-disclosure').click();
-    await pickMags(page, ALL_MAGS, ['DR9-1']);
+    await pickMags(page, ALL_MAGS, ['DR9-1', 'DR9-2']);
+    await expect(page.locator('.session-mags select')).toHaveCount(0);
+    await expect(page.locator('.session-mags').getByRole('button', { name: /^Add condition for / })).toHaveCount(2);
+    await page.locator('.session-mags').getByRole('button', { name: /^Add condition for DR9-2 with / }).click();
     await expect(page.locator('.session-mags select')).toHaveCount(1);
+    await expect(page.locator('.session-mags').getByRole('button', { name: /^Add condition for DR9-1 with / })).toBeVisible();
 
     // Dry fire: the whole Magazines disclosure disappears (existing rule),
     // so there is no Condition select to offer either.

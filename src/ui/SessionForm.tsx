@@ -7,7 +7,7 @@ import type {
   Magazine, MalfunctionEntry, Media, Session, SessionChecklist, SessionGun, SkillSet, TimedSkill
 } from '../lib/types.ts';
 import { splitRounds } from '../lib/mags.ts';
-import { CONDITION_TAGS } from '../lib/magConditions.ts';
+import { MagConditionField } from './MagConditionField.tsx';
 import { groupDrills } from '../lib/drillGroups.ts';
 import { deleteOne, getAll, getMediaForOwner, getOne, getSettings, putOne, putSettings, rewriteSessionSkillSets } from '../lib/db.ts';
 import { dayKey, todayKey } from '../lib/dates.ts';
@@ -1408,18 +1408,15 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
                                   )}
                                 </div>
                                 {magOn && (
-                                  <label className="field small">Condition
-                                    {/* Named per mag+gun -- two bare "Condition" selects would
-                                        be indistinguishable to a screen reader (and to a test)
-                                        the moment two mags are picked, or a mag is shared by
-                                        two guns in the same session; same pattern as the
-                                        "Rounds through X with Y" input above. */}
-                                    <select aria-label={`Condition for ${m.label} with ${f.name}`}
-                                      value={magCondition[f.id]?.[m.id] ?? ''}
-                                      onChange={(e) => editMagCondition(f.id, m.id, e.target.value)}>
-                                      {CONDITION_TAGS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                                    </select>
-                                  </label>
+                                  // Named per mag+gun -- two bare "Condition" controls would
+                                  // be indistinguishable to a screen reader (and to a test)
+                                  // the moment two mags are picked, or a mag is shared by
+                                  // two guns in the same session; same pattern as the
+                                  // "Rounds through X with Y" input above.
+                                  <MagConditionField value={magCondition[f.id]?.[m.id] ?? ''}
+                                    selectLabel={`Condition for ${m.label} with ${f.name}`}
+                                    addLabel={`Add condition for ${m.label} with ${f.name}`}
+                                    onChange={(tag) => editMagCondition(f.id, m.id, tag)} />
                                 )}
                               </Fragment>
                             );
@@ -1439,13 +1436,10 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
                                     value={magCount(f.id, id)}
                                     onChange={(e) => editMagCount(f.id, id, e.target.value)} />
                                 </div>
-                                <label className="field small">Condition
-                                  <select aria-label={`Condition for ${m?.label ?? 'a deleted magazine'} with ${f.name}`}
-                                    value={magCondition[f.id]?.[id] ?? ''}
-                                    onChange={(e) => editMagCondition(f.id, id, e.target.value)}>
-                                    {CONDITION_TAGS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                                  </select>
-                                </label>
+                                <MagConditionField value={magCondition[f.id]?.[id] ?? ''}
+                                  selectLabel={`Condition for ${m?.label ?? 'a deleted magazine'} with ${f.name}`}
+                                  addLabel={`Add condition for ${m?.label ?? 'a deleted magazine'} with ${f.name}`}
+                                  onChange={(tag) => editMagCondition(f.id, id, tag)} />
                               </Fragment>
                             );
                           })}

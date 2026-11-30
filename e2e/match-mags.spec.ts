@@ -39,7 +39,7 @@ const ALL_MAGS = ['DR9-1', 'DR9-2', 'DR9-3', 'DR9-4'];
  */
 async function pickMags(page: Page, section: Locator, all: string[], want: string[]): Promise<void> {
   for (const label of all) {
-    const btn = section.getByRole('button', { name: label });
+    const btn = section.locator('button.gun-toggle', { hasText: label });
     const pressed = (await btn.getAttribute('aria-pressed')) === 'true';
     if (pressed !== want.includes(label)) await btn.click();
   }
@@ -133,8 +133,8 @@ test.describe('Magazines in competitions: the match form', () => {
     // because nothing was overridden, no mismatch banner has anything to say.
     await reopenForEdit(page);
     await magSection.locator('.checklist-disclosure').click();
-    await expect(page.getByRole('button', { name: 'DR9-1' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: 'DR9-2' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-1' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-2' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByLabel('Rounds through DR9-1')).toHaveValue('25');
     await expect(page.getByLabel('Rounds through DR9-2')).toHaveValue('25');
     await expect(magSection.locator('.report-note.warn')).toHaveCount(0);
@@ -262,7 +262,7 @@ test.describe('Magazines in competitions: the match form', () => {
     await reopenForEdit(page);
     await magSection.locator('.checklist-disclosure').click();
     for (const label of ALL_MAGS) {
-      await expect(page.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('button.gun-toggle', { hasText: label })).toHaveAttribute('aria-pressed', 'false');
     }
   });
 
@@ -290,7 +290,7 @@ test.describe('Magazines in competitions: the match form', () => {
     await gunSelect.selectOption({ label: GUN });
     await magSection.locator('.checklist-disclosure').click();
     for (const label of ALL_MAGS) {
-      await expect(page.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('button.gun-toggle', { hasText: label })).toHaveAttribute('aria-pressed', 'false');
     }
     expect(errors, 'switching guns must not throw').toEqual([]);
   });
@@ -305,6 +305,16 @@ test.describe('Magazines in competitions: the match form', () => {
     // Exactly one mag is picked, so exactly one Condition <select> exists --
     // there is no accessible way to scope it to "DR9-1's" specifically (see
     // NOTES), which is why this test only ever picks one mag.
+    // 30 Nov 2026: the dropdown no longer opens by itself. Picking a mag shows
+    // an "Add condition" control; the dropdown appears where that is tapped,
+    // and takes focus.
+    await expect(magSection.locator('select')).toHaveCount(0);
+    const add = magSection.getByRole('button', { name: 'Add condition for DR9-1', exact: true });
+    await expect(add).toHaveText('Add condition');
+    expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await add.click();
+    await expect(magSection.getByLabel('Condition for DR9-1', { exact: true })).toBeFocused();
+    await expect(magSection.getByRole('button', { name: /Add condition/ })).toHaveCount(0);
     await magSection.locator('select').selectOption({ label: 'Sand' });
 
     await clickSave(page);
@@ -316,6 +326,13 @@ test.describe('Magazines in competitions: the match form', () => {
     await reopenForEdit(page);
     await magSection.locator('.checklist-disclosure').click();
     await expect(magSection.locator('select')).toHaveValue('sand');
+    // A saved tag shows its dropdown straight away, never behind a tap.
+    await expect(magSection.getByRole('button', { name: /Add condition/ })).toHaveCount(0);
+    // Clearing it to "No tag" leaves the dropdown where it is (no jump back
+    // to the button under the shooter's finger), then the tag goes back on.
+    await magSection.locator('select').selectOption({ label: 'No tag' });
+    await expect(magSection.locator('select')).toHaveValue('');
+    await magSection.locator('select').selectOption({ label: 'Sand' });
 
     // Un-pick the mag: the tag goes with it (a condition tag describes a mag
     // that ran the match; it can't survive the mag being un-picked).
@@ -323,6 +340,41 @@ test.describe('Magazines in competitions: the match form', () => {
     await clickSave(page);
     await expect(page.getByRole('heading', { name: 'Sand Match' })).toBeVisible();
     await expect(page.locator('.row', { hasText: 'Needs cleaning' })).toHaveCount(0);
+  });
+
+  test('picking several mags opens no Condition dropdown; each opens on its own (30 Nov 2026)', async ({ page }) => {
+    await seedDemo(page);
+    await startNewMatch(page, 'Quiet Picker Match');
+
+    const magSection = page.locator('.session-mags');
+    await magSection.locator('.checklist-disclosure').click();
+    await pickMags(page, magSection, ALL_MAGS, ['DR9-1', 'DR9-2']);
+    await expect(magSection.locator('select')).toHaveCount(0);
+    await expect(magSection.getByRole('button', { name: /^Add condition for / })).toHaveCount(2);
+
+    await magSection.getByRole('button', { name: 'Add condition for DR9-2', exact: true }).click();
+    await expect(magSection.locator('select')).toHaveCount(1);
+    await expect(magSection.getByLabel('Condition for DR9-2', { exact: true })).toBeVisible();
+    await expect(magSection.getByRole('button', { name: 'Add condition for DR9-1', exact: true })).toBeVisible();
+    await magSection.getByLabel('Condition for DR9-2', { exact: true }).selectOption({ label: 'Rain' });
+
+    await clickSave(page);
+    await expect(page.getByRole('heading', { name: 'Quiet Picker Match' })).toBeVisible();
+    await expect(page.getByText('DR9-2 (rain)')).toBeVisible();
+
+    // Reopen: the tagged mag shows its dropdown, the untagged one its button.
+    await reopenForEdit(page);
+    await magSection.locator('.checklist-disclosure').click();
+    await expect(magSection.locator('select')).toHaveCount(1);
+    await expect(magSection.getByLabel('Condition for DR9-2', { exact: true })).toHaveValue('rain');
+    await expect(magSection.getByRole('button', { name: 'Add condition for DR9-1', exact: true })).toBeVisible();
+
+    // Un-pick and re-pick the untagged mag after opening it: it starts closed again.
+    await magSection.getByRole('button', { name: 'Add condition for DR9-1', exact: true }).click();
+    await expect(magSection.locator('select')).toHaveCount(2);
+    await pickMags(page, magSection, ALL_MAGS, ['DR9-2']);
+    await pickMags(page, magSection, ALL_MAGS, ['DR9-1', 'DR9-2']);
+    await expect(magSection.locator('select')).toHaveCount(1);
   });
 
   test('a tagged mag surfaces on Home as needing cleaning; Mark cleaned clears the row without touching the match\u2019s own history (21 Aug 2026 spec)', async ({ page }) => {
@@ -336,6 +388,7 @@ test.describe('Magazines in competitions: the match form', () => {
     // The 21 Aug 2026 board-adopted expansion: Water/Snow/Dust join the
     // original five tags in this same <select> (cheap to check here, before
     // saving, rather than spending a whole test on it).
+    await magSection.getByRole('button', { name: /^Add condition for / }).click();
     const tagOptions = await magSection.locator('select').locator('option').allTextContents();
     for (const label of ['Water', 'Snow', 'Dust']) expect(tagOptions).toContain(label);
 
@@ -380,6 +433,10 @@ test.describe('Magazines in competitions: the match form', () => {
     // One select per picked mag, in pick order: Sand for DR9-1, and Dust for
     // DR9-2 -- one of the board-adopted new tags, run through the WHOLE
     // pipeline rather than only read as an <option> label.
+    // Open both dropdowns (30 Nov 2026: neither opens by itself). Each click
+    // removes its own button, so the first remaining one is clicked twice.
+    await magSection.getByRole('button', { name: /^Add condition for / }).first().click();
+    await magSection.getByRole('button', { name: /^Add condition for / }).first().click();
     await magSection.locator('select').nth(0).selectOption({ label: 'Sand' });
     await magSection.locator('select').nth(1).selectOption({ label: 'Dust' });
     await clickSave(page);
@@ -488,14 +545,14 @@ test.describe('Magazines in competitions: the match form', () => {
     await startNewMatch(page, 'Sticky Target Match');
     await magSection.locator('.checklist-disclosure').click();
     for (const label of ALL_MAGS) {
-      await expect(page.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('button.gun-toggle', { hasText: label })).toHaveAttribute('aria-pressed', 'false');
     }
     await expect(page.locator('.mag-suggest')).toHaveText('Same mags as last time');
     await expect(page.locator('.mag-suggest-list')).toHaveText('DR9-1, DR9-3');
     await page.locator('.mag-suggest').click();
-    await expect(page.getByRole('button', { name: 'DR9-1' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: 'DR9-3' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: 'DR9-2' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-1' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-3' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('button.gun-toggle', { hasText: 'DR9-2' })).toHaveAttribute('aria-pressed', 'false');
     await clickSave(page);
     await expect(page.getByRole('heading', { name: 'Sticky Target Match' })).toBeVisible();
 
@@ -614,7 +671,7 @@ test.describe('Magazines in competitions: the match form', () => {
     await expect(page.getByText('Deleted magazine')).toBeVisible();
 
     // Un-pickable cleanly: tapping the ghost row removes it, no crash.
-    await page.getByRole('button', { name: 'Deleted magazine' }).click();
+    await page.locator('button.gun-toggle', { hasText: 'Deleted magazine' }).click();
     await expect(page.getByText('Deleted magazine')).toHaveCount(0);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Ghost Mag Match' })).toBeVisible();
