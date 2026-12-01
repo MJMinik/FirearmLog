@@ -1,12 +1,12 @@
 // Tab screens. Home and Log are live against the database; Compete and
 // Progress arrive in M5 and M7 and say so in plain language.
-import { Fragment, useEffect, useRef, useState, useCallback } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { Ammunition, AppSettings, Classifier, DrillDef, Firearm, Goal, GunCategory, Magazine, MaintenanceEntry, Match, Purchase, Reference, Reminder, Session } from '../lib/types.ts';
 import { goldenGoal } from '../lib/goals.ts';
 import { buildReminderContext, reminderViews, dueReminders, homeComingUp } from '../lib/reminders.ts';
 import type { ReminderView } from '../lib/reminders.ts';
 import { GUN_CATEGORIES } from '../lib/types.ts';
-import { getAll, getOne, getSettings, putOne } from '../lib/db.ts';
+import { getAll, getOne, getSettings } from '../lib/db.ts';
 import { maintenanceAlerts, maintenanceStatus, resolveSchedule } from '../lib/maintenance.ts';
 import type { Alert } from '../lib/maintenance.ts';
 import { lowAmmo } from '../lib/costing.ts';
@@ -46,7 +46,11 @@ import { spanStartDate } from '../lib/trends.ts';
 import type { MonthBucket, RoundsFilter } from '../lib/dashboard.ts';
 import { magsNeedingCleaning } from '../lib/magCleaning.ts';
 import type { MagCleaningItem } from '../lib/magCleaning.ts';
-import { stampUpdate } from '../lib/stamps.ts';
+import { updateMagazine } from '../lib/magazineWrites.ts';
+import { dismissAlertKeys } from '../lib/dismissals.ts';
+import { MSG_SAVE_FAILED } from '../lib/waitingLock.ts';
+import { buildHomeMagParts } from '../lib/magParts.ts';
+import { MagPartsRow, MagPartsCollapsedRow } from './MagPartsRow.tsx';
 import { removedOption } from './removedOption.ts';
 
 function useData(refreshKey: number) {
@@ -434,6 +438,8 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
 }) {
   const { firearms, sessions, matches, maintenance, magazines, references, ammo, classifiers, drills, reminders, loaded, error, reload } = useData(refreshKey);
   const [dismissed, setDismissed] = useState<Record<string, string>>({});
+  // The shooter's own general magazine-part intervals (Settings); read with the other settings below.
+  const [magIntervals, setMagIntervals] = useState<AppSettings['magPartIntervals']>(undefined);
   const [chartFilter, setChartFilter] = useState<RoundsFilter>({});
   const [chartMonths, setChartMonths] = useState(12);
   // Rolling window for the two activity tiles (Live-fire rounds, Sessions). 'all' keeps
@@ -480,6 +486,7 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
     void (async () => {
       try {
         const settings = await getSettings<AppSettings>();
+        setMagIntervals(settings?.magPartIntervals);
         const goals = await getAll<Goal>('goals');
         setSetupGoalDone(settings?.northStarSeeded === true || goals.length > 0);
         const gid = settings?.goldenGoalId;
@@ -492,10 +499,39 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
     })();
   }, [refreshKey]);
 
-  const saveDismissed = useCallback(async (next: Record<string, string>) => {
-    setDismissed(next);
-    await putOne('meta', { key: 'dismissedAlerts', value: next });
+  // Every dismissal goes through dismissAlertKeys, which re-reads the stored row and
+  // merges ONLY the keys given: the magazine page is a second writer of that row, so
+  // a whole map written from the copy held here would erase a dismissal made there.
+  // The row leaves at once; if the write fails it is put back and a message shows.
+  const [actionProblem, setActionProblem] = useState('');
+  const dismissedNow = useRef(dismissed);
+  useEffect(() => { dismissedNow.current = dismissed; });
+  const saveDismissed = useCallback(async (entries: Record<string, string>) => {
+    const before = dismissedNow.current;
+    setActionProblem('');
+    setDismissed((prev) => ({ ...prev, ...entries }));
+    try {
+      setDismissed(await dismissAlertKeys(entries));
+    } catch (e) {
+      console.error('Dismiss failed', e);
+      setDismissed((prev) => {
+        const out = { ...prev };
+        for (const k of Object.keys(entries)) {
+          if (Object.prototype.hasOwnProperty.call(before, k)) out[k] = before[k]; else delete out[k];
+        }
+        return out;
+      });
+      setActionProblem(MSG_SAVE_FAILED);
+    }
   }, []);
+
+  // Magazine parts that have reached an interval the shooter set himself: one row
+  // per magazine with an undismissed Recommended part that HAS a logged replacement
+  // (a part with nothing logged is Recommended on the magazine's page only).
+  // Worked out only when its inputs change.
+  const homeMagParts = useMemo(
+    () => buildHomeMagParts(magazines, { sessions, matches, intervals: magIntervals, dismissed }),
+    [magazines, sessions, matches, magIntervals, dismissed]);
 
   if (error) return <ScreenError onRetry={reload} />;
   if (!loaded) return <ScreenLoading />;
@@ -545,12 +581,12 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
 
   const handleDismiss = (a: Alert) => {
     const key = alertDismissKey(a.firearmId, a.item.type, a.item.level);
-    void saveDismissed({ ...dismissed, [key]: a.item.detail });
+    void saveDismissed({ [key]: a.item.detail });
   };
 
   const handleMagCleanDismiss = (item: MagCleaningItem) => {
     const key = `magclean:${item.magId}`;
-    void saveDismissed({ ...dismissed, [key]: item.detail });
+    void saveDismissed({ [key]: item.detail });
   };
 
   // Stamps today's local day-key onto the magazine (todayKey, the same date
@@ -560,9 +596,19 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
   // MatchDetail still shows the tag afterward.
   const handleMarkCleaned = (item: MagCleaningItem) => {
     void (async () => {
-      const original = magazines.find((m) => m.id === item.magId);
-      if (!original) return;
-      await putOne('magazines', stampUpdate({ ...original, lastCleanedAt: todayKey() }, Date.now()));
+      // Re-reads the magazine inside the write module, so a parts entry logged
+      // in another window meanwhile is kept. A magazine that no longer exists
+      // writes nothing.
+      try {
+        const r = await updateMagazine(item.magId, () => ({ lastCleanedAt: todayKey() }));
+        // Not written (the magazine is gone): say so, and re-read so the stale row leaves.
+        if (!r.ok) { setActionProblem(r.message); reload(); return; }
+      } catch (e) {
+        console.error('Mark cleaned failed', e);
+        setActionProblem(MSG_SAVE_FAILED);
+        return;
+      }
+      setActionProblem('');
       reload();
     })();
   };
@@ -696,9 +742,10 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
           )}
 
           {/* ---- Needs Attention (dismissible) ---- */}
-          {(showBackup || alerts.length > 0 || magCleaning.length > 0 || dueRems.length > 0 || lowCans.length > 0 || (trainingGap !== null && trainingGap >= 14) || (ratingTrend?.dipping)) && (
+          {(showBackup || alerts.length > 0 || magCleaning.length > 0 || homeMagParts.count > 0 || dueRems.length > 0 || lowCans.length > 0 || (trainingGap !== null && trainingGap >= 14) || (ratingTrend?.dipping)) && (
             <div className="card" style={{ marginTop: 16 }}>
               <h2>Needs Attention</h2>
+              {actionProblem && <p className="report-note" role="alert">{actionProblem}</p>}
               {showBackup && (
                 <button className="row-tap" onClick={onGoBackup}>
                   <span className="label">
@@ -717,16 +764,28 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
               {/* Mags needing cleaning (21 Aug 2026 spec; sessions added
                   11 Sep 2026, SESSION_MAG_CONDITIONS_SPEC_2026-09-11 §4) --
                   right after the maintenance alerts, before due reminders.
-                  The tap opens the MAGAZINE's own edit form, keyed by
-                  item.magId -- it never opened the tagging match (or now,
-                  session) at all, for either source, so a session-sourced
-                  item needs no separate branch here. */}
+                  The tap opens the MAGAZINE's own page (where Edit and Mark
+                  cleaned live), keyed by item.magId -- it never opened the
+                  tagging match (or now, session) at all, for either source, so
+                  a session-sourced item needs no separate branch here. */}
               {magCleaning.map((item) => (
                 <MagCleaningRow key={item.magId} item={item}
-                  onTap={() => open({ kind: 'magazine-form', id: item.magId })}
+                  onTap={() => open({ kind: 'magazine-detail', id: item.magId })}
                   onDismiss={() => handleMagCleanDismiss(item)}
                   onMarkCleaned={() => handleMarkCleaned(item)} />
               ))}
+              {/* Magazine parts at the shooter's own interval: one neutral
+                  "Recommended" row per magazine, right after the cleaning rows.
+                  More than three magazines collapse into one row that opens
+                  the Magazines list (each is tagged there) and has no menu. */}
+              {homeMagParts.collapsed
+                ? <MagPartsCollapsedRow count={homeMagParts.count} onTap={() => open({ kind: 'magazines' })} />
+                : homeMagParts.rows.map((r) => (
+                  <MagPartsRow key={r.magId} row={r}
+                    onTap={() => open({ kind: 'magazine-detail', id: r.magId })}
+                    onLog={() => open({ kind: 'magazine-parts-form', magId: r.magId, part: r.parts.length === 1 ? r.parts[0] : undefined })}
+                    onDismiss={() => void saveDismissed(r.dismissEntries)} />
+                ))}
               {/* Reminders that have come due join the maintenance alerts here. */}
               {dueRems.map((v) => <HomeReminderRow key={v.reminder.id} v={v} open={open} />)}
               {lowCans.map((a) => (

@@ -1,0 +1,416 @@
+// The parts-change form (spec v4 section 3, 30 Nov 2026): log that a spring,
+// follower, tube, base pad or something else was replaced, on one magazine or on
+// several at once. With an `entryId` it edits (or deletes) one logged change, with
+// the magazine and the part locked.
+//
+// Saves go through magazineWrites (addPartEntries / updatePartEntry /
+// deletePartEntry), which re-read each magazine inside a lock, so nothing here
+// writes a magazine from a copy held in this screen. A `magId` or `entryId` that
+// does not resolve shows NotFound and creates nothing (browser Forward after a
+// delete re-opens this form with the dead id).
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Firearm, Magazine, Match, Session } from '../lib/types.ts';
+import { getAll } from '../lib/db.ts';
+import { runOnce } from '../lib/singleFlight.ts';
+import { MSG_SAVE_FAILED } from '../lib/waitingLock.ts';
+import { todayKey, formatDayKey } from '../lib/dates.ts';
+import {
+  addPartEntries, deletePartEntry, updatePartEntry,
+  type NewPartEntry, type PartEntryEdit,
+} from '../lib/magazineWrites.ts';
+import {
+  MAG_PART_CHOICES, MAG_PART_LABELS, MAG_REASON_CHOICES, MAG_REASON_LABELS, partEntries, partLabel,
+  type MagPartName, type MagReason, type PartEntryView,
+} from '../lib/magParts.ts';
+import {
+  beforeFirstLoggedRound, groupMagazinesByFirstGun, logCountOn, parseCostText, parseCountText,
+  partsFormProblem, pastEntryTexts, sameChangeLabels,
+} from '../lib/magPartsForm.ts';
+import { ConfirmSheet, DiscardChangesSheet } from './Sheet.tsx';
+import { FormProblem } from './FormProblem.tsx';
+import { useDirtyTracker } from './useDirtyTracker.ts';
+import { NotFound } from './NotFound.tsx';
+import { LoadingBody, ScreenError, syncTitleToHeading } from './ScreenState.tsx';
+import { SuggestField } from './SuggestField.tsx';
+
+type CountChoice = 'log' | 'typed' | 'unknown';
+
+const isPartName = (v: unknown): v is MagPartName =>
+  typeof v === 'string' && (MAG_PART_CHOICES as readonly string[]).includes(v);
+
+const textLabel = (m: Magazine): string => (typeof m.label === 'string' ? m.label : '');
+
+const COUNT_CHOICES: { key: CountChoice; label: string }[] = [
+  { key: 'log', label: 'From my log' },
+  { key: 'typed', label: 'Use my own count' },
+  { key: 'unknown', label: "I don't know" },
+];
+
+export function MagazinePartsForm({ magId, entryId, part: presetPart, onSaved, onCancel, onDirtyChange, onSaverChange }: {
+  magId?: string; entryId?: string; part?: string;
+  onSaved: () => void; onCancel: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  onSaverChange?: (fn: (() => Promise<boolean>) | null) => void;
+}) {
+  const editing = entryId !== undefined;
+  const [mags, setMags] = useState<Magazine[]>([]);
+  const [firearms, setFirearms] = useState<Firearm[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [matches, setMatches] = useState<Match[]>([]);
+  const [ready, setReady] = useState(false);
+
+  // The tab title is set once when the screen opens, before the record has loaded;
+  // bring it up to date when the real heading arrives.
+  useEffect(() => {
+    syncTitleToHeading();
+  }, [ready]);
+  const [notFound, setNotFound] = useState(false);
+  // A load that THROWS is not a missing record: it gets Retry, not "no longer exists".
+  const [loadError, setLoadError] = useState(false);
+  const [nonce, setNonce] = useState(0);
+  const [saving, setSaving] = useState(false);
+  // Set before the first await, so a second tap that lands before a re-render is turned away.
+  const inFlight = useRef(false);
+  // Latched after a save that worked: the screen is on its way out, nothing more may be written.
+  const savedOnce = useRef(false);
+  const deleting = useRef(false);
+  const [entry, setEntry] = useState<PartEntryView | null>(null);
+
+  const [part, setPart] = useState<MagPartName | ''>(isPartName(presetPart) ? presetPart : '');
+  const [otherName, setOtherName] = useState('');
+  const [selected, setSelected] = useState<string[]>(magId !== undefined ? [magId] : []);
+  const [date, setDate] = useState(todayKey());
+  const [countChoice, setCountChoice] = useState<CountChoice>('log');
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [brand, setBrand] = useState('');
+  const [spec, setSpec] = useState('');
+  const [reason, setReason] = useState<MagReason | ''>('');
+  const [cost, setCost] = useState('');
+  const [notes, setNotes] = useState('');
+  const [problem, setProblem] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const [loaded, setLoaded] = useState<boolean>(!editing);
+
+  const dirty = useDirtyTracker({ part, otherName, selected, date, countChoice, typed, brand, spec, reason, cost, notes }, loaded);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  useEffect(() => {
+    let alive = true;
+    setLoadError(false);
+    void (async () => {
+      try {
+        const [m, f, s, mt] = await Promise.all([
+          getAll<Magazine>('magazines'), getAll<Firearm>('firearms'), getAll<Session>('sessions'), getAll<Match>('matches'),
+        ]);
+        if (!alive) return;
+        setMags(m); setFirearms(f); setSessions(s); setMatches(mt);
+        const target = magId !== undefined ? m.find((x) => x.id === magId) : undefined;
+        if (magId !== undefined && !target) { setNotFound(true); return; }
+        if (editing) {
+          const found = target && entryId !== undefined
+            ? partEntries(target).find((e) => e.hasId && e.id === entryId) : undefined;
+          // An entry id that is not on this magazine (deleted, or a dead Forward) is NotFound.
+          if (!found) { setNotFound(true); return; }
+          setEntry(found);
+          setPart(found.part === '' ? '' : found.part);
+          setOtherName(found.otherName);
+          setDate(found.dateValid ? found.date : '');
+          setCountChoice(found.countSource);
+          setTyped(target && found.typedCount !== null ? { [target.id]: String(found.typedCount) } : {});
+          setBrand(found.brand); setSpec(found.spec);
+          setReason(found.reason);
+          setCost(found.cost !== null ? String(found.cost) : '');
+          setNotes(found.notes);
+          setLoaded(true);
+        }
+        setReady(true);
+      } catch (e) {
+        console.error('Parts form load failed', e);
+        if (alive) setLoadError(true);
+      }
+    })();
+    return () => { alive = false; };
+  }, [magId, entryId, editing, nonce]);
+
+  const today = todayKey();
+  const selectedMags = selected.map((id) => mags.find((m) => m.id === id)).filter((m): m is Magazine => !!m);
+  const magLabels = selectedMags.map((m) => (typeof m.label === 'string' ? m.label : ''));
+
+  const formProblem = (): string | null => partsFormProblem({
+    part, otherName, magLabels, date, today, countChoice,
+    typedTexts: selectedMags.map((m) => typed[m.id] ?? ''), costText: cost,
+  }, editing);
+
+  // One save at a time: a second call while one is running (a double tap, or the
+  // unsaved-changes guard racing a tap) is turned away. A failed write is shown and
+  // can be tried again; a write that worked latches until the screen leaves.
+  function persistForm(): Promise<boolean> {
+    if (savedOnce.current) return Promise.resolve(false);
+    return runOnce(inFlight, async () => {
+      setSaving(true);
+      try {
+        const done = await persistOnce();
+        if (done) savedOnce.current = true;
+        else setSaving(false);
+        return done;
+      } catch (e) {
+        console.error('Parts change save failed', e);
+        setProblem(MSG_SAVE_FAILED);
+        setSaving(false);
+        return false;
+      }
+    }, false);
+  }
+
+  async function persistOnce(): Promise<boolean> {
+    const p = formProblem();
+    if (p) { setProblem(p); return false; }
+    const costRes = parseCostText(cost);
+    const costValue = costRes.ok ? costRes.value : null;
+    if (editing) {
+      if (!entry || magId === undefined || entryId === undefined) { setProblem('That parts change is no longer on this magazine.'); return false; }
+      // Send only what changed, compared with the values loaded when the form opened.
+      const fields: PartEntryEdit = {};
+      if (date !== (entry.dateValid ? entry.date : '')) fields.date = date;
+      const typedNow = countChoice === 'typed' ? parseCountText(typed[magId] ?? '') : null;
+      if (countChoice !== entry.countSource || (countChoice === 'typed' && typedNow !== entry.typedCount)) {
+        fields.countSource = countChoice;
+        if (countChoice === 'typed' && typedNow !== null) fields.typedCount = typedNow;
+      }
+      if (brand.trim() !== entry.brand) fields.brand = brand.trim();
+      if (spec.trim() !== entry.spec) fields.spec = spec.trim();
+      if (reason !== entry.reason) fields.reason = reason;
+      if (notes.trim() !== entry.notes) fields.notes = notes.trim();
+      if (costValue !== entry.cost) fields.cost = costValue;
+      if (Object.keys(fields).length > 0) {
+        const r = await updatePartEntry(magId, entryId, fields);
+        if (!r.ok) { setProblem(r.message); return false; }
+      }
+    } else {
+      if (part === '') return false;
+      const items = selectedMags.map((m) => {
+        const row: NewPartEntry = {
+          part, otherName: part === 'other' ? otherName.trim() : '', date, countSource: countChoice,
+          brand: brand.trim(), spec: spec.trim(), reason, notes: notes.trim(),
+        };
+        if (countChoice === 'typed') row.typedCount = parseCountText(typed[m.id] ?? '') ?? 0;
+        if (costValue !== null) row.cost = costValue;
+        return { magId: m.id, entry: row, label: textLabel(m) };
+      });
+      const r = await addPartEntries(items);
+      if (!r.ok) { setProblem(r.message); return false; }
+    }
+    onDirtyChange?.(false);
+    return true;
+  }
+
+  async function save() { if (await persistForm()) onSaved(); }
+
+  // Always-fresh saver (same pattern as MagazineForm): the ref holds the LATEST
+  // persistForm and the reported wrapper is reference-stable.
+  const persistRef = useRef(persistForm);
+  useEffect(() => { persistRef.current = persistForm; });
+  const stablePersist = useCallback(() => persistRef.current(), []);
+  useEffect(() => {
+    onSaverChange?.(dirty && formProblem() === null ? stablePersist : null);
+  });
+  useEffect(() => () => onSaverChange?.(null), [onSaverChange]);
+
+  async function reallyDelete() {
+    if (magId === undefined || entryId === undefined || savedOnce.current) return;
+    const m = magId; const e = entryId;
+    await runOnce(deleting, async () => {
+      let r;
+      try { r = await deletePartEntry(m, e); } catch (err) {
+        console.error('Parts change delete failed', err);
+        setConfirming(false); setProblem(MSG_SAVE_FAILED); return;
+      }
+      if (!r.ok) { setConfirming(false); setProblem(r.message); return; }
+      onDirtyChange?.(false);
+      savedOnce.current = true;
+      onSaved();
+    }, undefined);
+  }
+
+  if (notFound) {
+    return <NotFound what={editing ? 'This parts change no longer exists.' : 'This magazine no longer exists.'} onBack={onCancel} />;
+  }
+  if (loadError) return <ScreenError onRetry={() => setNonce((n) => n + 1)} />;
+  if (!ready) {
+    // The navbar and heading are there at once, so the screen announcement finds its heading.
+    return (
+      <div className="screen">
+        <div className="navbar">
+          <button className="back-btn" onClick={onCancel}>‹ Cancel</button>
+        </div>
+        <h1 key="title" className="large-title">Parts change</h1>
+        <LoadingBody />
+      </div>
+    );
+  }
+
+  const toggleMag = (id: string) =>
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggleGroup = (ids: string[]) =>
+    setSelected((prev) => (ids.every((id) => prev.includes(id))
+      ? prev.filter((x) => !ids.includes(x)) : [...prev, ...ids.filter((id) => !prev.includes(id))]));
+
+  const groups = groupMagazinesByFirstGun(mags, firearms);
+  const sameLabels = sameChangeLabels(mags, selected, part, otherName, date, entryId);
+  const partWord = part === '' ? '' : (part === 'other' ? (otherName.trim() || 'part') : MAG_PART_LABELS[part].toLowerCase());
+  const showLogHint = countChoice === 'log'
+    && selectedMags.some((m) => beforeFirstLoggedRound(date, m.id, sessions, matches));
+  const lockedMag = editing ? mags.find((m) => m.id === magId) : undefined;
+
+  return (
+    <div className="screen">
+      <div className="navbar">
+        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="navbar-action" disabled={saving} aria-disabled={saving} onClick={() => void save()}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+      {discarding && (
+        <DiscardChangesSheet
+          onConfirm={() => { onDirtyChange?.(false); onCancel(); }}
+          onClose={() => setDiscarding(false)}
+          onSave={formProblem() === null ? () => void save() : undefined} />
+      )}
+      <h1 key="title" className="large-title">{editing ? 'Edit Parts Change' : 'Log a Parts Change'}</h1>
+      <FormProblem problem={problem} />
+
+      <div className="card">
+        {editing && entry ? (
+          <>
+            <div className="row"><span className="label">Magazine</span><span className="value">{lockedMag ? lockedMag.label : ''}</span></div>
+            <div className="row"><span className="label">Part</span><span className="value">{partLabel(entry)}</span></div>
+          </>
+        ) : (
+          <>
+            <h2>Part</h2>
+            <div className="seg wrap" role="group" aria-label="Part replaced">
+              {MAG_PART_CHOICES.map((p) => (
+                <button key={p} className={part === p ? 'on' : ''} aria-pressed={part === p}
+                  onClick={() => setPart(p)}>{MAG_PART_LABELS[p]}</button>
+              ))}
+            </div>
+            {part === 'other' && (
+              <label className="field">Part name
+                <input value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="Such as lock plate"
+                  autoComplete="off" name="fl-magpart-other" />
+              </label>
+            )}
+            <h2>Magazines</h2>
+            {mags.length === 0 && <p className="report-note">No magazines yet. Add one from the Magazines screen first.</p>}
+            {groups.map((g) => {
+              const ids = g.mags.map((m) => m.id);
+              const all = ids.length > 0 && ids.every((id) => selected.includes(id));
+              return (
+                <div key={g.key || 'none'}>
+                  <div className="row" style={{ marginTop: 8 }}>
+                    <span className="label"><strong>{g.name}</strong></span>
+                    <button className="button secondary" style={{ width: 'auto', padding: '6px 16px' }}
+                      aria-pressed={all} aria-label={`All ${g.name}`} onClick={() => toggleGroup(ids)}>All</button>
+                  </div>
+                  {g.mags.map((m) => {
+                    const on = selected.includes(m.id);
+                    return (
+                      <div className="row" key={m.id}>
+                        <button className={`gun-toggle ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggleMag(m.id)}>
+                          {m.label}{m.active ? '' : ' (retired)'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </>
+        )}
+      </div>
+
+      <div className="card">
+        <label className="field">Date
+          <input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        {sameLabels.length > 0 && (
+          <p className="report-note" role="status">
+            {sameLabels.join(', ')} already {sameLabels.length === 1 ? 'has' : 'have'} a {partWord} change logged on this date. You can still save.
+          </p>
+        )}
+
+        <h2>Rounds at replacement</h2>
+        <div className="seg wrap" role="group" aria-label="Where the round count comes from">
+          {COUNT_CHOICES.map((c) => (
+            <button key={c.key} className={countChoice === c.key ? 'on' : ''} aria-pressed={countChoice === c.key}
+              onClick={() => setCountChoice(c.key)}>{c.label}</button>
+          ))}
+        </div>
+        {countChoice === 'log' && selectedMags.map((m) => {
+          const n = logCountOn(m, date, sessions, matches);
+          return (
+            <div className="row" key={m.id}>
+              <span className="label">{m.label}</span>
+              <span className="value">{n === null ? 'Pick a date' : `${n.toLocaleString()} rounds`}</span>
+            </div>
+          );
+        })}
+        {showLogHint && (
+          <p className="report-note">
+            This is the count the log has for that date. Use your own count if the part went in before you started logging.
+          </p>
+        )}
+        {countChoice === 'typed' && selectedMags.map((m) => (
+          <label className="field" key={m.id}>Rounds at replacement, {m.label}
+            <input type="number" inputMode="numeric" min="0" step="1" value={typed[m.id] ?? ''}
+              onChange={(e) => setTyped((prev) => ({ ...prev, [m.id]: e.target.value }))} />
+          </label>
+        ))}
+        {countChoice === 'unknown' && (
+          <p className="report-note">Rounds since this change will show as not known.</p>
+        )}
+      </div>
+
+      <div className="card">
+        <SuggestField label="Brand" value={brand} onChange={setBrand} suggestions={pastEntryTexts(mags, 'brand')}
+          placeholder="Maker of the part" name="fl-magpart-brand" />
+        <SuggestField label="Spec" value={spec} onChange={setSpec} suggestions={pastEntryTexts(mags, 'spec')}
+          placeholder="Such as extra power or 11 coil" name="fl-magpart-spec" />
+        <h2>Why replaced (optional)</h2>
+        <div className="seg wrap" role="group" aria-label="Why it was replaced">
+          {MAG_REASON_CHOICES.map((r) => (
+            <button key={r} className={reason === r ? 'on' : ''} aria-pressed={reason === r}
+              onClick={() => setReason(reason === r ? '' : r)}>{MAG_REASON_LABELS[r]}</button>
+          ))}
+        </div>
+        <label className="field">Cost each (optional)
+          <input type="number" inputMode="decimal" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} />
+        </label>
+        <p className="report-note" style={{ marginTop: -4 }}>Leave blank if you already logged this purchase.</p>
+        <label className="field">Note
+          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </label>
+      </div>
+
+      <button className="button" disabled={saving} aria-disabled={saving} onClick={() => void save()}>
+        {saving ? 'Saving…' : editing ? 'Save changes' : 'Save parts change'}
+      </button>
+      {editing && (
+        <button className="button danger" style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
+          Delete Parts Change
+        </button>
+      )}
+      {confirming && (
+        <ConfirmSheet
+          title="Delete this parts change?"
+          message={`It's removed from this magazine's history${entry && entry.dateValid ? ` (${formatDayKey(entry.date)})` : ''}. There's no undo.`}
+          confirmLabel="Delete Parts Change"
+          onConfirm={() => void reallyDelete()}
+          onClose={() => setConfirming(false)}
+        />
+      )}
+    </div>
+  );
+}

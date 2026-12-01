@@ -16,7 +16,8 @@ import { getAll, getMediaForOwner } from '../lib/db.ts';
 import { activeOnly, activeMalfunctions, trashedIdSet } from '../lib/softDelete.ts';
 import { formatDayKey, todayKey } from '../lib/dates.ts';
 import { roundsForFirearm, dryRepsForFirearm, totalRounds } from '../lib/stats.ts';
-import { costTotals, gunOwnershipSpend, gunSpend, roundsFired, matchFee } from '../lib/costing.ts';
+import { roundsFired, matchFee } from '../lib/costing.ts';
+import { buildCostsView } from '../lib/costsView.ts';
 import { allClassifications, personalRecords, formatDrillScore } from '../lib/dashboard.ts';
 import { goalStats } from '../lib/goals.ts';
 import { ratePerThousand } from '../lib/trends.ts';
@@ -106,10 +107,14 @@ export function roundCountReport(d: ReportBundle): ReportResult {
 
 export function costsReport(d: ReportBundle): ReportResult {
   const year = todayKey().slice(0, 4);
-  const inYear = <T extends { date: string }>(rows: T[]) => rows.filter((r) => r.date.startsWith(year));
-  const partCosts = d.parts;
-  const all = costTotals(d.sessions, d.purchases, d.matches, partCosts);
-  const ytd = costTotals(inYear(d.sessions), inYear(d.purchases), inYear(d.matches), partCosts.filter((p) => (p.datePurchased || '').startsWith(year)));
+  // The spare-parts totals count shelf parts and magazine parts-change entries with
+  // a cost; the per-gun tables are handed `d.parts` itself (lib/costsView.ts), so a
+  // magazine entry never lands under a gun. `d.parts` is NOT swapped for the rows here.
+  const view = buildCostsView({
+    sessions: d.sessions, purchases: d.purchases, matches: d.matches, firearms: d.firearms,
+    ammo: d.ammo, parts: d.parts, optics: d.optics, magazines: d.magazines, year,
+  });
+  const { all, ytd } = view;
   const fired = roundsFired(d.sessions, d.matches);
   const totalsRows = (t: typeof all) => [
     { label: 'Firearms', value: money(t.firearms) },
@@ -120,27 +125,24 @@ export function costsReport(d: ReportBundle): ReportResult {
     { label: 'Gear & other', value: money(t.gearAndOther) },
     { label: 'Total', value: money(t.total) }
   ];
-  const spend = d.firearms.map((f) => ({ f, g: gunSpend(f.id, d.sessions, d.purchases, d.matches, d.ammo, partCosts) }))
-    .filter((x) => x.g.total > 0);
+  const spend = view.feeLines;
   // The printed page carries BOTH per-gun answers, one under the other, because
   // it cannot carry the screen's checkbox (Michael's call, 27 Aug 2026). Each
   // table says in a note what it counts and what it leaves out, since two
   // similar-looking money tables on one page are exactly where a reader guesses.
-  const ownership = d.firearms
-    .map((f) => ({ f, g: gunOwnershipSpend(f.id, d.sessions, d.purchases, d.ammo, d.firearms, d.optics, partCosts) }))
-    .filter((x) => x.g.total > 0);
+  const ownership = view.gearLines;
   return { title: 'Costs', subtitle: `Year ${year} and all-time`, sections: [
     { heading: `This Year (${year})`, rows: totalsRows(ytd) },
     { heading: 'All Time', rows: totalsRows(all) },
     { heading: 'All-In Cost', rows: [{ label: 'Cost per round fired', value: fired > 0 ? '$' + (all.total / fired).toFixed(3) : '—' }] },
     { heading: 'Ammo & fees per gun',
-      note: 'What it has cost to shoot each gun: its share of ammo and range fees, its match fees, and spare parts bought for it.',
+      note: 'What it has cost to shoot each gun: its share of ammo and range fees, its match fees, and spare parts bought for it. Magazine parts changes are in the Spare parts totals above but not under a gun.',
       table: { headers: ['Gun', 'Ammo', 'Range', 'Matches', 'Parts', 'Total'],
-        rows: spend.map((x) => [x.f.name, money(x.g.ammo), money(x.g.rangeFees), money(x.g.matchFees), money(x.g.parts), money(x.g.total)]) } },
+        rows: spend.map((x) => [x.firearm.name, money(x.spend.ammo), money(x.spend.rangeFees), money(x.spend.matchFees), money(x.spend.parts), money(x.spend.total)]) } },
     { heading: 'Gun & gear cost per gun',
-      note: 'What it has cost to own and feed each gun: what you paid for the gun and its optic, spare parts, gear and service bought for it, and its share of ammo. Range fees and match fees are not counted here — they are in the totals above.',
+      note: 'What it has cost to own and feed each gun: what you paid for the gun and its optic, spare parts, gear and service bought for it, and its share of ammo. Range fees and match fees are not counted here — they are in the totals above. Magazine parts changes are in the Spare parts totals above but not under a gun.',
       table: { headers: ['Gun', 'Ammo', 'The gun', 'Optic', 'Parts', 'Gear & service', 'Total'],
-        rows: ownership.map((x) => [x.f.name, money(x.g.ammo), money(x.g.gun), money(x.g.optic), money(x.g.parts), money(x.g.linked), money(x.g.total)]) } }
+        rows: ownership.map((x) => [x.firearm.name, money(x.spend.ammo), money(x.spend.gun), money(x.spend.optic), money(x.spend.parts), money(x.spend.linked), money(x.spend.total)]) } }
   ] };
 }
 

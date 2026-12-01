@@ -252,7 +252,13 @@ const RECORD_SHAPE_LITERAL = {
   purchases: { strings: ['date', 'category', 'item', 'vendor', 'notes'] },
   maintenance: { strings: ['date', 'firearmId', 'type', 'performedBy', 'partsReplaced', 'notes'] },
   malfunctions: { strings: ['date', 'firearmId', 'type', 'resolution', 'notes'] },
-  magazines: { strings: ['label', 'notes'] },
+  // partHistory is an OPTIONAL nested array on the magazine record (spec v4 2.4).
+  // `id` is excluded from every nested list by PlainStringKeys. The three literal
+  // unions (part, countSource, reason) must be listed with the plain strings.
+  magazines: {
+    strings: ['label', 'notes'],
+    nested: { partHistory: ['part', 'otherName', 'date', 'countSource', 'brand', 'spec', 'reason', 'notes'] },
+  },
   optics: {
     strings: ['firearmId', 'make', 'model', 'installDate', 'dotSize', 'zeroDist',
       'mountHeight', 'torqueSpec', 'settingsSnapshot', 'notes'],

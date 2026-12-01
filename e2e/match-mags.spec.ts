@@ -450,8 +450,11 @@ test.describe('Magazines in competitions: the match form', () => {
     await expect(row2).toBeVisible();
     await expect(row2).toContainText('Dust — Two Mag Match');
 
-    // The row BODY (not the Options button) opens the magazine's own form.
+    // The row BODY (not the Options button) opens the magazine's own PAGE (since
+    // the parts history, 30 Nov 2026); its Edit button reaches the form.
     await row1.locator('.row-tap').click();
+    await expect(page.getByRole('heading', { name: 'DR9-1', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Edit Magazine' })).toBeVisible();
     await expect(page.getByLabel('Label')).toHaveValue('DR9-1');
     await page.getByRole('button', { name: '‹ Cancel' }).click();

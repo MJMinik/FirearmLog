@@ -45,6 +45,7 @@ import type {
 import { activeMalfunctions, trashedIdSet } from './softDelete.ts';
 import { SKILL_AREAS } from './skills.ts';
 import { activeSkillSets, skillLabel } from './skillSets.ts';
+import { magRoundsAsOf, partEntries, partLabel, reasonLabel, type PartEntryView } from './magParts.ts';
 
 /** Names for the ids a record points at. Built once, read by the columns. */
 export interface CsvLookup {
@@ -336,10 +337,59 @@ const malfunctionColumns = (lk: CsvLookup): CsvColumn<MalfunctionEntry>[] => [
 
 const magazineColumns = (lk: CsvLookup): CsvColumn<Magazine>[] => [
   { header: 'Label', get: (m) => m.label },
+  { header: 'Make', get: (m) => (typeof m.make === 'string' ? m.make : '') },
   { header: 'Guns', get: (m) => joinCell(list(m.firearmIds).map((id) => lk.gunName(id))) },
   { header: 'In use', get: (m) => yesNo(m.active) },
   { header: 'Lifetime rounds', get: (m) => m.totalRounds },
   { header: 'Notes', get: (m) => m.notes },
+];
+
+// ---------------------------------------------------------------------------
+// Magazine part changes — one row per entry in a magazine's own parts history
+// ---------------------------------------------------------------------------
+
+export interface MagPartChangeRow {
+  mag: Magazine;
+  entry: PartEntryView;
+  /** The round count at the change: the log's figure for "From my log", his number
+   *  for "Your count", and blank when it is not known. */
+  count: number | '';
+}
+
+/** Every parts-change entry across the magazines, newest first within each magazine. */
+export function expandMagPartChanges(stores: CsvStores): MagPartChangeRow[] {
+  const sessions = live(stores.sessions);
+  const matches = live(stores.matches);
+  const mags = [...list(stores.magazines)]
+    .sort((a, b) => String(a.label ?? '').localeCompare(String(b.label ?? ''), undefined, { numeric: true }));
+  const out: MagPartChangeRow[] = [];
+  for (const mag of mags) {
+    const entries = partEntries(mag).sort((a, b) =>
+      (a.dateValid === b.dateValid ? 0 : a.dateValid ? -1 : 1)
+      || b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+    for (const entry of entries) {
+      let count: number | '' = '';
+      if (entry.countSource === 'log') count = magRoundsAsOf(mag, entry.date, sessions, matches) ?? '';
+      else if (entry.countSource === 'typed' && entry.typedCount !== null) count = entry.typedCount;
+      out.push({ mag, entry, count });
+    }
+  }
+  return out;
+}
+
+const COUNT_SOURCE_LABELS = { log: 'From my log', typed: 'Your count', unknown: 'Not known' } as const;
+
+const magPartChangeColumns: CsvColumn<MagPartChangeRow>[] = [
+  { header: 'Magazine', get: (r) => r.mag.label },
+  { header: 'Part', get: (r) => partLabel(r.entry) },
+  { header: 'Date', get: (r) => (r.entry.dateValid ? r.entry.date : '') },
+  { header: 'Count', get: (r) => r.count },
+  { header: 'Count source', get: (r) => COUNT_SOURCE_LABELS[r.entry.countSource] },
+  { header: 'Brand', get: (r) => r.entry.brand },
+  { header: 'Spec', get: (r) => r.entry.spec },
+  { header: 'Why', get: (r) => reasonLabel(r.entry.reason) },
+  { header: 'Cost', get: (r) => r.entry.cost ?? '' },
+  { header: 'Notes', get: (r) => r.entry.notes },
 ];
 
 const opticColumns = (lk: CsvLookup): CsvColumn<Optic>[] => [
@@ -518,6 +568,13 @@ export const CSV_TABLES: CsvTable[] = [
     describes: 'One row per magazine, with its lifetime round count.',
     count: (s) => list(s.magazines).length,
     toText: (s, lk) => toCsvText(list(s.magazines), magazineColumns(lk)),
+  },
+  {
+    key: 'magazine-part-changes',
+    label: 'Magazine part changes',
+    describes: 'One row per part change, with the magazine, date and round count.',
+    count: (s) => expandMagPartChanges(s).length,
+    toText: (s) => toCsvText(expandMagPartChanges(s), magPartChangeColumns),
   },
   {
     key: 'optics',

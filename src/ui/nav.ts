@@ -8,6 +8,8 @@ export type View =
   | { kind: 'drill-form'; id?: string }
   | { kind: 'magazines' }
   | { kind: 'magazine-form'; id?: string }
+  | { kind: 'magazine-detail'; id: string }
+  | { kind: 'magazine-parts-form'; magId?: string; entryId?: string; part?: string }
   | { kind: 'references' }
   | { kind: 'reference-detail'; id: string }
   | { kind: 'maintenance' }

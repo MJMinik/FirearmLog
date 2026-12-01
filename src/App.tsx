@@ -18,6 +18,8 @@ import { DrillsScreen, DrillForm } from './ui/DrillsScreen.tsx';
 import { DrillHistoryScreen } from './ui/DrillHistoryScreen.tsx';
 import { TempoScreen } from './ui/TempoScreen.tsx';
 import { MagazinesScreen, MagazineForm } from './ui/MagazinesScreen.tsx';
+import { MagazineDetail } from './ui/MagazineDetail.tsx';
+import { MagazinePartsForm } from './ui/MagazinePartsForm.tsx';
 import { ReferenceList, ReferenceDetail, ReferenceForm } from './ui/ReferenceScreens.tsx';
 import { MaintenanceOverview, MaintenanceForm } from './ui/MaintenanceScreens.tsx';
 import { RemindersScreen, ReminderForm } from './ui/RemindersScreen.tsx';
@@ -357,10 +359,30 @@ export function App() {
   } else if (view?.kind === 'magazines') {
     content = <MagazinesScreen refreshKey={refreshKey}
       onBack={back}
-      openForm={(mid) => push({ kind: 'magazine-form', id: mid })} />;
+      openForm={(mid) => push({ kind: 'magazine-form', id: mid })}
+      openDetail={(mid) => push({ kind: 'magazine-detail', id: mid })}
+      openPartsForm={() => push({ kind: 'magazine-parts-form' })} />;
+  } else if (view?.kind === 'magazine-detail') {
+    const v = view;
+    content = <MagazineDetail id={v.id} refreshKey={refreshKey}
+      onBack={back}
+      onEdit={() => push({ kind: 'magazine-form', id: v.id })}
+      onLogChange={() => push({ kind: 'magazine-parts-form', magId: v.id })}
+      onOpenEntry={(eid) => push({ kind: 'magazine-parts-form', magId: v.id, entryId: eid })}
+      open={push} />;
   } else if (view?.kind === 'magazine-form') {
     const v = view;
     content = <MagazineForm id={v.id}
+      onCancel={back}
+      onSaved={() => { refresh(); back(); }}
+      // An existing magazine's form is always PUSHED from its page (the page from
+      // the list or from Home), so two entries sit beneath it. A delete removes the
+      // magazine, so step back past the now-dead page too: Back then never reaches it.
+      onDeleted={() => { refresh(); history.go(-2); }}
+      onDirtyChange={reportFormDirty} onSaverChange={reportFormSaver} />;
+  } else if (view?.kind === 'magazine-parts-form') {
+    const v = view;
+    content = <MagazinePartsForm magId={v.magId} entryId={v.entryId} part={v.part}
       onCancel={back}
       onSaved={() => { refresh(); back(); }}
       onDirtyChange={reportFormDirty} onSaverChange={reportFormSaver} />;
@@ -457,7 +479,8 @@ export function App() {
     content = <CostsScreen refreshKey={refreshKey}
       onBack={back}
       openForm={(pid) => push({ kind: 'purchase-form', id: pid })}
-      openPart={(pid) => push({ kind: 'part-form', id: pid })} />;
+      openPart={(pid) => push({ kind: 'part-form', id: pid })}
+      openMagazine={(mid) => push({ kind: 'magazine-detail', id: mid })} />;
   } else if (view?.kind === 'purchase-form') {
     const v = view;
     content = <PurchaseForm id={v.id}

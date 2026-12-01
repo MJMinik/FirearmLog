@@ -55,6 +55,11 @@ test('Full Tour: "Optics, magazines & spare parts" covers the Parts Report', () 
   assert.match(src, /Parts also prints — a Parts Report, a plain shelf list handy for insurance or for reordering\./);
 });
 
+test('Full Tour: "Optics, magazines & spare parts" covers a magazine\'s page, part changes and Recommended', () => {
+  assert.match(src, /Tap a magazine to open its page, where you log when a spring, follower, tube or base pad was replaced/);
+  assert.match(src, /a part that reaches one is marked Recommended\./);
+});
+
 test('Full Tour: "Ammo & costs" covers the general (non-ammo) purchase form', () => {
   assert.match(src, /tap "\+ Add Purchase" there to log a gear, training, or travel cost directly, same as ammo feeds in on its own\./);
 });

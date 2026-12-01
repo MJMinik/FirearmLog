@@ -12,6 +12,17 @@ export function ScreenLoading() {
   );
 }
 
+// The same spinner, for a screen that already shows its own navbar and heading
+// while the body loads (so the heading is there for the screen announcement).
+export function LoadingBody() {
+  return (
+    <div role="status" aria-busy="true" aria-live="polite">
+      <span className="loading-spinner" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  );
+}
+
 // A recoverable error card: tells the user their data is safe and offers Retry.
 // Never leaves them stranded on a blank screen.
 export function ScreenError({ onRetry }: { onRetry?: () => void }) {
@@ -31,4 +42,12 @@ export function ScreenError({ onRetry }: { onRetry?: () => void }) {
       </div>
     </div>
   );
+}
+
+/** The app sets the tab title from the screen heading once, when a screen opens
+ *  (App.tsx). A screen whose heading only becomes specific after its record loads
+ *  calls this then, in the same title format, so the title is not left generic. */
+export function syncTitleToHeading(): void {
+  const label = document.querySelector<HTMLElement>('.screen .large-title')?.textContent?.trim();
+  if (label) document.title = `FirearmLog — ${label}`;
 }

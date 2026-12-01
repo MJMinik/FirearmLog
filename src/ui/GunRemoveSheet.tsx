@@ -7,6 +7,7 @@ import { useState } from 'react';
 import type { Firearm, Magazine, Optic, Part, Reminder } from '../lib/types.ts';
 import { deleteOne, getAll, putOne } from '../lib/db.ts';
 import { stampUpdate } from '../lib/stamps.ts';
+import { updateMagazines } from '../lib/magazineWrites.ts';
 import { todayKey } from '../lib/dates.ts';
 import { REMOVAL_REASONS } from '../lib/gunStatus.ts';
 import { reminderIdsForGun } from '../lib/reminders.ts';
@@ -21,11 +22,17 @@ async function freeAccessories(gunId: string) {
   for (const o of optics) {
     if (o.firearmId === gunId) await putOne('optics', stampUpdate({ ...o, firearmId: '' }, now));
   }
-  for (const m of mags) {
-    if (m.firearmIds.includes(gunId)) {
-      await putOne('magazines', stampUpdate({ ...m, firearmIds: m.firearmIds.filter((x) => x !== gunId) }, now));
-    }
-  }
+  // One write for every magazine that names this gun. Each is re-read inside the
+  // write module and only its gun links change, so parts history logged meanwhile
+  // is kept. Ids come from the fresh getAll above.
+  const linked = mags.filter((m) => Array.isArray(m.firearmIds) && m.firearmIds.includes(gunId));
+  await updateMagazines(linked.map((m) => ({
+    id: m.id,
+    change: (current: Magazine) => {
+      const ids = Array.isArray(current.firearmIds) ? current.firearmIds : [];
+      return ids.includes(gunId) ? { firearmIds: ids.filter((x) => x !== gunId) } : null;
+    },
+  })));
   for (const p of parts) {
     if (p.firearmId === gunId) await putOne('parts', stampUpdate({ ...p, firearmId: '' }, now));
   }

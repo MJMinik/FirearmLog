@@ -244,6 +244,40 @@ export interface MalfunctionEntry extends BaseRecord, Imported {
   roundCount?: number | null;
 }
 
+/**
+ * One replacement of a magazine part (spring, follower, tube, base pad, or
+ * something else). Lives INSIDE the magazine's own record as
+ * `Magazine.partHistory`, so a backup, a restore and sync carry it with no new
+ * store (spec v4 section 2.1, 30 Nov 2026). Every row is written only through
+ * lib/magazineWrites.ts. The read boundary fills any listed string that is
+ * absent with '' (recordShape.ts), so readers treat an empty or unrecognised
+ * `part`, `countSource` or `reason` as "not recorded", never as a crash.
+ */
+export interface MagPartEntry {
+  id: string;
+  createdAt: number;
+  updatedAt: number;
+  part: 'spring' | 'follower' | 'tube' | 'basepad' | 'other';
+  /** The shooter's own name for the part; only meaningful when `part` is 'other'. */
+  otherName: string;
+  /** YYYY-MM-DD, today or earlier (a future date is refused by the write helpers). */
+  date: string;
+  /**
+   * Where "rounds at replacement" comes from: 'log' = what the session and
+   * match log attributes to this magazine up to `date`; 'typed' = the shooter's
+   * own number in `typedCount`; 'unknown' = not known.
+   */
+  countSource: 'log' | 'typed' | 'unknown';
+  /** Only present when `countSource` is 'typed'. A whole number, 0 or more. */
+  typedCount?: number;
+  brand: string;
+  spec: string;
+  reason: '' | 'scheduled' | 'misbehaving' | 'upgrade' | 'other';
+  /** What this replacement cost. Absent when not entered. Feeds Costs & Purchases. */
+  cost?: number | null;
+  notes: string;
+}
+
 export interface Magazine extends BaseRecord, Imported {
   label: string;
   firearmIds: string[];
@@ -269,6 +303,24 @@ export interface Magazine extends BaseRecord, Imported {
    * DAY as a cleaning is treated as before it, not after.
    */
   lastCleanedAt?: string;
+  /**
+   * Parts replaced on this magazine, oldest or newest in any order (readers
+   * sort). Optional and additive: absent on every magazine that has never had
+   * a parts change logged, written only when an entry exists (precedent:
+   * Optic.batteryLog). Never rewritten wholesale: every write goes through
+   * lib/magazineWrites.ts, which re-reads the record first. A magazine whose
+   * history is anything other than absent or an empty array cannot be deleted.
+   */
+  partHistory?: MagPartEntry[];
+  /** The magazine's make (a free-text maker name). Optional; readers use `m.make || ''`.
+   *  A blank Make is omitted from the record, never stored as ''. */
+  make?: string;
+  /**
+   * This magazine's own replacement intervals in ROUNDS, per part. A part with
+   * no valid entry here falls back to AppSettings.magPartIntervals. An empty
+   * object is omitted from the record, never stored as {}.
+   */
+  partIntervals?: Partial<Record<'spring' | 'follower' | 'tube' | 'basepad', number>>;
 }
 
 export interface Optic extends BaseRecord, Imported {
@@ -775,6 +827,13 @@ export interface AppSettings {
    *  don't carry it) or the log is cleared (Clear All wipes settings). Drives
    *  the pinned "You're exploring a sample log" banner and its exit. */
   sampleLogLoaded?: boolean;
+  /**
+   * The shooter's general magazine-part intervals in ROUNDS, per part. Optional;
+   * a part with no valid number has no recommendation. A magazine's own
+   * `partIntervals` wins over this. Travels in a backup with the rest of the
+   * settings (restore merges settings by spread, so no restore code names it).
+   */
+  magPartIntervals?: Partial<Record<'spring' | 'follower' | 'tube' | 'basepad', number>>;
   legacy?: Record<string, unknown>;
 }
 
