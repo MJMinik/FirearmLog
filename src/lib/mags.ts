@@ -80,6 +80,62 @@ export function matchMagAttribution(
   return ids.map((magId, i) => ({ magId, rounds: split[i] }));
 }
 
+/** True for a real calendar day written exactly YYYY-MM-DD (no time, no other shape). */
+export function isDayKey(v: unknown): v is string {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(Number(v.slice(0, 4)), Number(v.slice(5, 7)) - 1, Number(v.slice(8, 10)));
+  return d.getFullYear() === Number(v.slice(0, 4))
+    && d.getMonth() === Number(v.slice(5, 7)) - 1
+    && d.getDate() === Number(v.slice(8, 10));
+}
+
+/** A session with the (optional) date the dated count looks at. */
+export type DatedSession = Pick<Session, 'guns' | 'planned' | 'type' | 'deletedAt'> & { date?: string };
+/** A match with the (optional) date the dated count looks at. */
+export type DatedMatch =
+  Pick<Match, 'totalRounds' | 'magIds' | 'magOverrides' | 'deletedAt'> & { date?: string };
+
+/**
+ * The ONE loop behind both the lifetime count and the as-of-a-date count: the
+ * rounds the log attributes to `magId`, NOT including the magazine's starting
+ * count (callers add that outside, so the two counts can never differ in what
+ * they exclude). Planned sessions, dry fire and anything in Recently Deleted
+ * (deletedAt) are skipped, as are trashed matches.
+ *
+ * `cutoff` null counts everything. A day key counts only sessions and matches
+ * dated ON OR BEFORE it (same-day shooting counts as before). A session or
+ * match whose date is not a YYYY-MM-DD day key counts as before every cutoff.
+ */
+export function attributedRounds(
+  magId: string,
+  sessions: readonly DatedSession[],
+  matches: readonly DatedMatch[],
+  cutoff: string | null
+): number {
+  const counts = (date: unknown): boolean =>
+    cutoff === null || !isDayKey(date) || date <= cutoff;
+  let total = 0;
+  for (const s of sessions) {
+    if (s.deletedAt || s.planned || s.type === 'dry_fire') continue;
+    if (!counts(s.date)) continue;
+    for (const g of s.guns ?? []) {
+      if (!g.magIds?.length) continue;
+      for (const a of gunMagAttribution(g)) {
+        if (a.magId === magId) total += a.rounds;
+      }
+    }
+  }
+  for (const m of matches) {
+    if (m.deletedAt) continue;
+    if (!counts(m.date)) continue;
+    if (!m.magIds?.length) continue;
+    for (const a of matchMagAttribution(m)) {
+      if (a.magId === magId) total += a.rounds;
+    }
+  }
+  return total;
+}
+
 /**
  * A magazine's lifetime rounds: its stored `totalRounds` (the STARTING count —
  * rounds through it before FirearmLog began attributing) plus every round
@@ -96,22 +152,5 @@ export function magLifetimeRounds(
   sessions: Pick<Session, 'guns' | 'planned' | 'type' | 'deletedAt'>[],
   matches: Pick<Match, 'totalRounds' | 'magIds' | 'magOverrides' | 'deletedAt'>[]
 ): number {
-  let total = Number(mag.totalRounds) || 0;
-  for (const s of sessions) {
-    if (s.deletedAt || s.planned || s.type === 'dry_fire') continue;
-    for (const g of s.guns ?? []) {
-      if (!g.magIds?.length) continue;
-      for (const a of gunMagAttribution(g)) {
-        if (a.magId === mag.id) total += a.rounds;
-      }
-    }
-  }
-  for (const m of matches) {
-    if (m.deletedAt) continue;
-    if (!m.magIds?.length) continue;
-    for (const a of matchMagAttribution(m)) {
-      if (a.magId === mag.id) total += a.rounds;
-    }
-  }
-  return total;
+  return (Number(mag.totalRounds) || 0) + attributedRounds(mag.id, sessions, matches, null);
 }

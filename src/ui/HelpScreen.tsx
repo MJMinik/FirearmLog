@@ -148,7 +148,7 @@ function buildFullTour(isDesktop: boolean): TourStep[] {
     {
       title: 'Optics, magazines & spare parts',
       view: { kind: 'optics' },
-      body: `Optics, magazines, and spare parts each have their own section — ${at('Optics')}, ${at('Magazines')}, and ${at('Parts')}. Parts and optics you buy feed into Costs & Purchases, and unassigned optics are grouped so you can see what's on the shelf. A magazine's round count is its starting count plus every round your logged sessions and matches attribute to it — pick the mags you ran when logging a session or a match and the counts keep themselves. Parts also prints — a Parts Report, a plain shelf list handy for insurance or for reordering.`,
+      body: `Optics, magazines, and spare parts each have their own section — ${at('Optics')}, ${at('Magazines')}, and ${at('Parts')}. Parts and optics you buy feed into Costs & Purchases, and unassigned optics are grouped so you can see what's on the shelf. A magazine's round count is its starting count plus every round your logged sessions and matches attribute to it — pick the mags you ran when logging a session or a match and the counts keep themselves. Tap a magazine to open its page, where you log when a spring, follower, tube or base pad was replaced and see how many rounds each has run since; set your own round intervals in Settings and a part that reaches one is marked Recommended. Parts also prints — a Parts Report, a plain shelf list handy for insurance or for reordering.`,
     },
     {
       title: 'Ammo & costs',

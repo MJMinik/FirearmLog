@@ -63,6 +63,7 @@ const STORE_FOR_TYPE = {
 const NESTED_FOR_TYPE = {
   SessionGun: ['sessions', 'guns'], DrillResult: ['sessions', 'drills'],
   MatchStage: ['matches', 'stages'], Mark: ['media', 'marks'],
+  MagPartEntry: ['magazines', 'partHistory'],
 };
 
 // Nested arrays deliberately left out of the shape map, each with its reason.

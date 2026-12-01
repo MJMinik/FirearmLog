@@ -7,6 +7,9 @@ import { useEffect, useRef, useState } from 'react';
 import { getSettings, putSettings } from '../lib/db.ts';
 import { normaliseName, normaliseStoredNames, scsaNumberPatch } from '../lib/shooterMatch.ts';
 import type { AppSettings } from '../lib/types.ts';
+import type { IntervalPart } from '../lib/magPartsForm.ts';
+import { decideIntervalWrite, intervalTextsOf, type IntervalTexts } from '../lib/settingsIntervals.ts';
+import { MSG_SAVE_FAILED } from '../lib/waitingLock.ts';
 import { ClearAllSheet } from './ClearAllSheet.tsx';
 import { LicenceCard } from './LicenceCard.tsx';
 import type { View } from './nav.ts';
@@ -36,6 +39,17 @@ export function SettingsScreen({ onBack, open }: { onBack: () => void; open?: (v
   // detect an edit (same-auditor verify round, 18 Aug 2026 — the first
   // version of this comparison was a no-op for exactly that reason).
   const committedScsa = useRef('');
+  // Magazine part intervals (spec v4, 30 Nov 2026): four optional round counts, as typed.
+  // A blank box means no recommendation for that part. Saved on leaving a box.
+  const [intervalTexts, setIntervalTexts] = useState<Record<IntervalPart, string>>({ spring: '', follower: '', tube: '', basepad: '' });
+  const [intervalProblem, setIntervalProblem] = useState('');
+  // Refs beside the state, so a write that fires from an unmount or a page hide sees
+  // the LATEST typed text and what was last committed, not a stale render's copy.
+  // `storedIntervals` is the stored object exactly as found (anything), carried through
+  // for every member the shooter did not touch.
+  const typedIntervals = useRef<IntervalTexts>({ spring: '', follower: '', tube: '', basepad: '' });
+  const committedIntervals = useRef<IntervalTexts>({ spring: '', follower: '', tube: '', basepad: '' });
+  const storedIntervals = useRef<unknown>(undefined);
 
   useEffect(() => {
     let alive = true;
@@ -50,6 +64,11 @@ export function SettingsScreen({ onBack, open }: { onBack: () => void; open?: (v
         setScsaNumber(scsa);
         setScsaSource(s?.scsaMemberNumberSource);
         committedScsa.current = scsa;
+        storedIntervals.current = s?.magPartIntervals;
+        const texts = intervalTextsOf(s?.magPartIntervals);
+        typedIntervals.current = texts;
+        committedIntervals.current = texts;
+        setIntervalTexts(texts);
         setLoaded(true);
       }
     })();
@@ -130,6 +149,54 @@ export function SettingsScreen({ onBack, open }: { onBack: () => void; open?: (v
       setNumberProblem('That could not be saved. Try again.');
     }
   }
+
+  // Writes ONLY the one `magPartIntervals` key (putSettings merges a patch into the
+  // stored settings, so no other setting is touched). What to write is decided by
+  // decideIntervalWrite: nothing when no box changed, only the box(es) that changed,
+  // every other stored member carried through as found, the key removed when none is
+  // left. A box that is not a whole number of 1 or more is refused, not saved.
+  async function saveIntervals() {
+    const typed = typedIntervals.current;
+    const decision = decideIntervalWrite(storedIntervals.current, committedIntervals.current, typed);
+    // Back to what is saved (a refused entry cleared, say): the message has nothing left to say.
+    if (decision.kind === 'unchanged') { setIntervalProblem(''); return; }
+    if (decision.kind === 'invalid') {
+      setIntervalProblem('Intervals need to be whole numbers of 1 or more, or left blank.');
+      return;
+    }
+    setIntervalProblem('');
+    // Committed up front so the blur and an unmount that follows it cannot write twice;
+    // put back below if the write fails.
+    const priorCommitted = committedIntervals.current;
+    const priorStored = storedIntervals.current;
+    committedIntervals.current = { ...typed };
+    storedIntervals.current = decision.value;
+    try {
+      await putSettings<AppSettings>({ magPartIntervals: decision.value as AppSettings['magPartIntervals'] });
+    } catch (e) {
+      console.error('Interval save failed', e);
+      committedIntervals.current = priorCommitted;
+      storedIntervals.current = priorStored;
+      setIntervalProblem(MSG_SAVE_FAILED);
+    }
+  }
+
+  // Leaving by Back or a swipe never blurs the box, so a typed number would be lost.
+  // Save whatever is pending when the screen goes away, and when the page is hidden.
+  const saveIntervalsRef = useRef(saveIntervals);
+  useEffect(() => { saveIntervalsRef.current = saveIntervals; });
+  useEffect(() => {
+    const flush = () => { void saveIntervalsRef.current(); };
+    // An installed app sent to the background reports "hidden" and may never report pagehide.
+    const onHidden = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onHidden);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onHidden);
+      flush();
+    };
+  }, []);
 
   // Source-aware now that the app finally knows (spec §4): an 'imported'
   // number gets a definite sentence, an unknown one (source absent — every
@@ -216,6 +283,28 @@ export function SettingsScreen({ onBack, open }: { onBack: () => void; open?: (v
           Optional. Confirms it's you when a match is imported — a row is never picked by number alone.
         </p>
         {numberProblem && <p className="report-note" role="alert" style={{ marginTop: 8 }}>{numberProblem}</p>}
+      </div>
+
+      <div className="card">
+        <h2>Magazine part intervals</h2>
+        <p className="report-note" style={{ marginBottom: 10 }}>
+          How many rounds you want a magazine part to run before FirearmLog marks it Recommended. A blank box means no recommendation.
+        </p>
+        {([
+          ['spring', 'Spring'], ['follower', 'Follower'], ['tube', 'Tube'], ['basepad', 'Base pad'],
+        ] as const).map(([key, name]) => (
+          <label className="field" key={key}>{name} (rounds)
+            <input type="number" inputMode="numeric" min="1" step="1" disabled={!loaded}
+              value={intervalTexts[key]}
+              onChange={(e) => {
+                const next = { ...typedIntervals.current, [key]: e.target.value };
+                typedIntervals.current = next;
+                setIntervalTexts(next);
+              }}
+              onBlur={() => void saveIntervals()} />
+          </label>
+        ))}
+        {intervalProblem && <p className="report-note" role="alert">{intervalProblem}</p>}
       </div>
 
       <LicenceCard />

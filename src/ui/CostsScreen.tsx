@@ -4,14 +4,14 @@
 // spend prorates multi-gun sessions by rounds (the old F2 bug, now unit-tested).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScreenLoading } from './ScreenState.tsx';
-import type { Ammunition, Firearm, Match, Optic, Part, Purchase, Session } from '../lib/types.ts';
+import type { Ammunition, Firearm, Magazine, Match, Optic, Part, Purchase, Session } from '../lib/types.ts';
 import { deleteOne, getAll, getOne, getSettings, putOne } from '../lib/db.ts';
 import { activeOnly } from '../lib/softDelete.ts';
 import { formatDayKey, todayKey } from '../lib/dates.ts';
 import { newId } from '../lib/id.ts';
 import { stampNew, stampUpdate } from '../lib/stamps.ts';
-import { costTotals, gunOwnershipSpend, gunSpend, isLinkableGunCategory, linkedGunIdForSave,
-  purchaseAmmoLink, roundsFired } from '../lib/costing.ts';
+import { isLinkableGunCategory, linkedGunIdForSave, purchaseAmmoLink, roundsFired } from '../lib/costing.ts';
+import { buildCostsView } from '../lib/costsView.ts';
 import { recentValues } from '../lib/suggest.ts';
 import { filterHidden } from '../lib/listEdits.ts';
 import { ownedGuns } from '../lib/gunStatus.ts';
@@ -57,9 +57,11 @@ const AMMO_USED_NOTE =
 const dollars = (n: number): string =>
   '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function CostsScreen({ refreshKey, onBack, openForm, openPart }: {
+export function CostsScreen({ refreshKey, onBack, openForm, openPart, openMagazine }: {
   refreshKey: number; onBack: () => void;
   openForm: (id?: string) => void; openPart: (id?: string) => void;
+  /** A magazine parts-change row opens that magazine's page. */
+  openMagazine: (id: string) => void;
 }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
@@ -68,6 +70,7 @@ export function CostsScreen({ refreshKey, onBack, openForm, openPart }: {
   const [ammo, setAmmo] = useState<Ammunition[]>([]);
   const [parts, setParts] = useState<Part[]>([]);
   const [optics, setOptics] = useState<Optic[]>([]);
+  const [magazines, setMagazines] = useState<Magazine[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -83,8 +86,8 @@ export function CostsScreen({ refreshKey, onBack, openForm, openPart }: {
     void Promise.all([
       getAll<Session>('sessions'), getAll<Purchase>('purchases'), getAll<Match>('matches'),
       getAll<Firearm>('firearms'), getAll<Ammunition>('ammunition'), getAll<Part>('parts'),
-      getAll<Optic>('optics')
-    ]).then(([s, p, m, f, a, pt, op]) => {
+      getAll<Optic>('optics'), getAll<Magazine>('magazines')
+    ]).then(([s, p, m, f, a, pt, op, mg]) => {
       if (!alive) return;
       setSessions(activeOnly(s)); // App 7: trashed sessions never count toward costs
       // Date-safe sort: a purchase with a missing date must never crash the
@@ -95,6 +98,7 @@ export function CostsScreen({ refreshKey, onBack, openForm, openPart }: {
       setAmmo(a);
       setParts(pt);
       setOptics(op);
+      setMagazines(mg);
       setLoaded(true);
     }).catch(() => { if (alive) setError(true); });
     return () => { alive = false; };
@@ -104,12 +108,11 @@ export function CostsScreen({ refreshKey, onBack, openForm, openPart }: {
   if (!loaded) return <ScreenLoading />;
 
   const year = todayKey().slice(0, 4);
-  const inYear = <T extends { date: string }>(rows: T[]) => rows.filter((r) => (r.date || '').startsWith(year));
-  const inYearParts = parts.filter((p) => (p.datePurchased || '').startsWith(year));
-  const costedParts = parts.filter((p) => p.cost != null)
-    .sort((a, b) => (b.datePurchased || '').localeCompare(a.datePurchased || ''));
-  const all = costTotals(sessions, purchases, matches, parts);
-  const ytd = costTotals(inYear(sessions), inYear(purchases), inYear(matches), inYearParts);
+  // One pure function works out everything below (lib/costsView.ts): the spare-parts
+  // TOTALS count shelf parts plus magazine parts-change entries with a cost; the
+  // per-gun lines are handed `parts` itself, so a magazine entry never reaches a gun.
+  const view = buildCostsView({ sessions, purchases, matches, firearms, ammo, parts, optics, magazines, year });
+  const { all, ytd, spareRows: costedParts } = view;
   const fired = roundsFired(sessions, matches);
   const allIn = fired > 0 && all.total > 0 ? all.total / fired : null;
 
@@ -162,41 +165,32 @@ export function CostsScreen({ refreshKey, onBack, openForm, openPart }: {
               ? 'What the gun cost, its optic, spare parts, and any gear or service you linked to it, plus its share of ammo shot (oldest purchases first). Range fees and match fees are left out.'
               : 'Ammo shot up (oldest purchases first) plus each gun\'s share of range fees — split sessions are divided by rounds, never counted twice — plus its match fees.'}
           </p>
-          {firearms.map((f) => {
-            if (gunGearMode) {
-              const g = gunOwnershipSpend(f.id, sessions, purchases, ammo, firearms, optics, parts);
-              if (g.total === 0) return null;
-              return (
-                <div className="row" key={f.id}>
-                  <span className="label">{f.name}
-                    <div className="row-sub">
-                      {[g.gun > 0 && `${dollars(g.gun)} gun`,
-                        g.optic > 0 && `${dollars(g.optic)} optic`,
-                        g.ammo > 0 && `${dollars(g.ammo)} ammo used`,
-                        g.parts > 0 && `${dollars(g.parts)} parts`,
-                        g.linked > 0 && `${dollars(g.linked)} gear`].filter(Boolean).join(' · ')}
-                    </div>
-                  </span>
-                  <span className="value">{dollars(g.total)}</span>
+          {gunGearMode ? view.gearLines.map(({ firearm: f, spend: g }) => (
+            <div className="row" key={f.id}>
+              <span className="label">{f.name}
+                <div className="row-sub">
+                  {[g.gun > 0 && `${dollars(g.gun)} gun`,
+                    g.optic > 0 && `${dollars(g.optic)} optic`,
+                    g.ammo > 0 && `${dollars(g.ammo)} ammo used`,
+                    g.parts > 0 && `${dollars(g.parts)} parts`,
+                    g.linked > 0 && `${dollars(g.linked)} gear`].filter(Boolean).join(' · ')}
                 </div>
-              );
-            }
-            const g = gunSpend(f.id, sessions, purchases, matches, ammo, parts);
-            if (g.total === 0) return null;
-            return (
-              <div className="row" key={f.id}>
-                <span className="label">{f.name}
-                  <div className="row-sub">
-                    {[g.ammo > 0 && `${dollars(g.ammo)} ammo used`,
-                      g.rangeFees > 0 && `${dollars(g.rangeFees)} range`,
-                      g.matchFees > 0 && `${dollars(g.matchFees)} matches`,
-                      g.parts > 0 && `${dollars(g.parts)} parts`].filter(Boolean).join(' · ')}
-                  </div>
-                </span>
-                <span className="value">{dollars(g.total)}</span>
-              </div>
-            );
-          })}
+              </span>
+              <span className="value">{dollars(g.total)}</span>
+            </div>
+          )) : view.feeLines.map(({ firearm: f, spend: g }) => (
+            <div className="row" key={f.id}>
+              <span className="label">{f.name}
+                <div className="row-sub">
+                  {[g.ammo > 0 && `${dollars(g.ammo)} ammo used`,
+                    g.rangeFees > 0 && `${dollars(g.rangeFees)} range`,
+                    g.matchFees > 0 && `${dollars(g.matchFees)} matches`,
+                    g.parts > 0 && `${dollars(g.parts)} parts`].filter(Boolean).join(' · ')}
+                </div>
+              </span>
+              <span className="value">{dollars(g.total)}</span>
+            </div>
+          ))}
         </div>
       )}
 
@@ -219,22 +213,35 @@ export function CostsScreen({ refreshKey, onBack, openForm, openPart }: {
         <div className="card">
           <h2>Spare Part Costs</h2>
           <p className="report-note" style={{ marginBottom: 8 }}>
-            From Parts. Tap one to edit it there.
+            Shelf parts from Parts, and each magazine parts change you gave a cost. Tap one to
+            open it. Magazine parts changes count in the Spare parts total but not under any one
+            gun, and the printed Parts Report lists shelf parts only, so its total differs from
+            Spare parts here.
           </p>
           {costedParts.map((p) => (
-            <button className="row-tap" key={p.id} onClick={() => openPart(p.id)}>
-              <span className="label">
-                {p.name}
-                <div className="row-sub">
-                  {[
-                    p.datePurchased ? formatDayKey(p.datePurchased) : '',
-                    p.firearmId ? (firearms.find((f) => f.id === p.firearmId)?.name ?? '—') : 'Any / Universal',
-                    p.vendor
-                  ].filter(Boolean).join(' · ')}
-                </div>
-              </span>
-              <span className="value">{dollars(p.cost || 0)}</span>
-            </button>
+            p.source === 'magazine' && p.magId ? (
+              <button className="row-tap" key={`m-${p.magId}-${p.id}`} onClick={() => openMagazine(p.magId as string)}>
+                <span className="label">
+                  {p.datePurchased ? `${p.name}, ${formatDayKey(p.datePurchased)}` : p.name}
+                  <div className="row-sub">Magazine parts change</div>
+                </span>
+                <span className="value">{dollars(p.cost || 0)}</span>
+              </button>
+            ) : (
+              <button className="row-tap" key={p.id} onClick={() => openPart(p.id)}>
+                <span className="label">
+                  {p.name}
+                  <div className="row-sub">
+                    {[
+                      p.datePurchased ? formatDayKey(p.datePurchased) : '',
+                      p.firearmId ? (firearms.find((f) => f.id === p.firearmId)?.name ?? '—') : 'Any / Universal',
+                      parts.find((x) => x.id === p.id)?.vendor
+                    ].filter(Boolean).join(' · ')}
+                  </div>
+                </span>
+                <span className="value">{dollars(p.cost || 0)}</span>
+              </button>
+            )
           ))}
         </div>
       )}
