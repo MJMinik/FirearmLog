@@ -1302,3 +1302,133 @@ test.describe('Tempo trainer: visual review fixes', () => {
     });
   }
 });
+
+// Pinned Start bar (phones only; decision "1 a", 11 Dec 2026). The console's own Start is
+// about 1,400 px down a phone screen, so a bar above the tab bar offers the same Start/Stop
+// until the real one is on screen. The real button stays the one true control.
+test.describe('Tempo trainer: the pinned Start bar', () => {
+  const bar = (page: Page) => page.getByTestId('tempo-startbar');
+  const barBtn = (page: Page) => bar(page).locator('button');
+  const tabbar = (page: Page) => page.locator('.tabbar');
+  const toTop = (page: Page) => page.evaluate(() => window.scrollTo(0, 0));
+  const toConsole = (page: Page) => main(page).locator('.tempo-console').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+
+  test.beforeEach(async ({ page }, info) => {
+    test.skip(isDesktop(page) && !info.title.startsWith('desktop:'), 'the bar is for phone widths');
+  });
+
+  test('on open the pinned Start is inside the viewport, at least 44 x 44, and sits on the tab bar', async ({ page }) => {
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await toTop(page);
+    await expect(bar(page)).toBeVisible();
+    const b = (await barBtn(page).boundingBox())!;
+    const vh = page.viewportSize()!.height;
+    expect(b.width).toBeGreaterThanOrEqual(44);
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    expect(b.y).toBeGreaterThanOrEqual(0);
+    expect(b.y + b.height, 'pinned Start is inside the viewport').toBeLessThanOrEqual(vh);
+    const t = (await tabbar(page).boundingBox())!;
+    const barBox = (await bar(page).boundingBox())!;
+    expect(barBox.y + barBox.height, 'the bar rests on the tab bar: not under it').toBeLessThanOrEqual(t.y + 1);
+    expect(t.y - (barBox.y + barBox.height), 'and with no gap').toBeLessThanOrEqual(1);
+    console.log(`pinned bar: height ${Math.round(barBox.height)}, button ${Math.round(b.width)}x${Math.round(b.height)}, top of button ${Math.round(b.y)} of ${vh}`);
+    await expect(bar(page)).toContainText('B · 2.91 s');
+    // Pinned, not just placed: after scrolling part-way down (console still off screen) it has not moved.
+    const before = (await barBtn(page).boundingBox())!.y;
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await expect(bar(page)).toBeVisible();
+    expect(Math.abs((await barBtn(page).boundingBox())!.y - before), 'stays put while the page scrolls').toBeLessThanOrEqual(1);
+  });
+
+  test('tapping the pinned Start starts, scrolls the console into view, and focuses the real button', async ({ page }) => {
+    await recordOscillators(page);
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await toTop(page);
+    await barBtn(page).click();
+    await expect(stopBtn(page)).toBeVisible();
+    await expect.poll(async () => main(page).locator('.tempo-console').evaluate((el) => {
+      const r = el.getBoundingClientRect(); return r.top < window.innerHeight * 0.8 && r.bottom > window.innerHeight * 0.2;
+    }), 'the console is scrolled into view').toBe(true);
+    await expect(stopBtn(page)).toBeFocused();
+    expect((await oscRecord(page)).starts.length, 'the start tone was scheduled').toBeGreaterThan(0);
+    await stopBtn(page).click();
+  });
+
+  test('the bar is gone while the console Start is on screen, and back when it is scrolled away', async ({ page }) => {
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await toTop(page);
+    await expect(bar(page)).toBeVisible();
+    await toConsole(page);
+    await expect(bar(page)).toHaveCount(0);
+    await toTop(page);
+    await expect(bar(page)).toBeVisible();
+  });
+
+  test('blocked: the pinned Start is aria-disabled, does not start, and brings the console into view', async ({ page }) => {
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await drawField(page).fill('99');
+    await toTop(page);
+    await expect(barBtn(page)).toHaveAttribute('aria-disabled', 'true');
+    await barBtn(page).click({ force: true }); // Playwright treats aria-disabled as disabled; a real finger just taps
+    await expect(stopBtn(page)).toHaveCount(0);
+    await expect.poll(async () => main(page).locator('.tempo-console').evaluate((el) => {
+      const r = el.getBoundingClientRect(); return r.top < window.innerHeight * 0.8 && r.bottom > window.innerHeight * 0.2;
+    })).toBe(true);
+    await expect(summary(page)).toBeVisible();
+  });
+
+  test('the pinned bar is hidden from screen readers and is never a Tab stop', async ({ page }) => {
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await toTop(page);
+    await expect(bar(page)).toHaveAttribute('aria-hidden', 'true');
+    await expect(barBtn(page)).toHaveAttribute('tabindex', '-1');
+    for (let i = 0; i < 80; i++) {
+      await page.keyboard.press('Tab');
+      const inBar = await page.evaluate(() => !!document.activeElement?.closest('[data-testid="tempo-startbar"]'));
+      expect(inBar, `Tab stop ${i} is not in the pinned bar`).toBe(false);
+    }
+  });
+
+  test('at 200% text on 320 x 568 the bar stays one short row, its button is 44px or more, and nothing scrolls sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    await toTop(page);
+    await expect(bar(page)).toBeVisible();
+    const m = await page.evaluate(() => {
+      const bar = document.querySelector('[data-testid="tempo-startbar"]')!.getBoundingClientRect();
+      const btn = document.querySelector('[data-testid="tempo-startbar"] button')!.getBoundingClientRect();
+      return { barH: bar.height, btnH: btn.height, btnW: btn.width, docW: document.documentElement.scrollWidth, vw: innerWidth, vh: innerHeight };
+    });
+    expect(m.barH, 'bar height').toBeLessThanOrEqual(m.vh * 0.25);
+    expect(m.btnH).toBeGreaterThanOrEqual(44);
+    expect(m.btnW).toBeGreaterThanOrEqual(44);
+    expect(m.docW, 'no sideways scroll').toBe(m.vw);
+  });
+
+  test('scrolled to the very end the last content is clear of the bar and the tab bar', async ({ page }) => {
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(400);
+    const last = await main(page).locator('.screen > .card').last().evaluate((el) => el.getBoundingClientRect().bottom);
+    const t = (await tabbar(page).boundingBox())!;
+    const barBox = await bar(page).count() ? (await bar(page).boundingBox())! : null;
+    const top = Math.min(t.y, barBox ? barBox.y : Infinity);
+    expect(last, 'last card ends above whatever is pinned at the bottom').toBeLessThanOrEqual(top + 1);
+  });
+
+  test('desktop: there is no pinned bar', async ({ page }) => {
+    test.skip(!isDesktop(page), 'desktop only');
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await toTop(page);
+    await expect(bar(page)).toBeHidden();
+  });
+});

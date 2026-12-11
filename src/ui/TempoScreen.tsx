@@ -179,6 +179,34 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
   }
 
   // ── Peak edit: focus follows the control that replaced the one tapped ─────
+  // ── Pinned Start bar (phones) ─────────────────────────────────────────────
+  // While the console's own Start button is off screen, a bar above the tab bar
+  // offers the same Start/Stop. It is a touch convenience only: aria-hidden,
+  // out of the Tab order, and focus goes to the console's real button after a tap.
+  const consoleBtnRef = useRef<HTMLButtonElement>(null);
+  const [consoleBtnInView, setConsoleBtnInView] = useState(false);
+  useEffect(() => {
+    const el = consoleBtnRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    // The margins leave out the strips the sample banner, the pinned bar and the tab bar cover.
+    const io = new IntersectionObserver(
+      ([entry]) => setConsoleBtnInView(entry.isIntersecting),
+      { threshold: 0.5, rootMargin: '-90px 0px -130px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ready]);
+  function pinnedTap() {
+    const real = consoleBtnRef.current;
+    if (!real) return;
+    if (running) { stop(); real.focus({ preventScroll: true }); return; }
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    real.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+    // Blocked: the scroll alone shows the reason beside the real button.
+    if (canStart) start();
+    real.focus({ preventScroll: true });
+  }
+
   const peakInputRef = useRef<HTMLInputElement>(null);
   const ownFigureBtnRef = useRef<HTMLButtonElement>(null);
   const focusAfterPeakToggle = useRef<'field' | 'link' | null>(null);
@@ -246,7 +274,7 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
     : `${drawTyped ? '' : 'a working default; set your own. '}About one second is a common working target for a draw at 7 yards. It is a community figure, not an SCSA one.`;
 
   return (
-    <div className="screen">
+    <div className={`screen${ready && !consoleBtnInView ? ' has-startbar' : ''}`}>
       <div className="navbar">
         <button className="back-btn" onClick={onBack}>‹ Back</button>
         <span />
@@ -378,7 +406,7 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
             <p className={`tempo-summary${canStart ? '' : ' blocked'}`} id="tempo-summary" role="status">{summary}</p>
             {/* One button for both, so keyboard focus stays put when Start
                 becomes Stop. Blocked Start stays focusable and says why. */}
-            <button type="button" className={`button tempo-go${running ? ' stop' : ''}`}
+            <button type="button" ref={consoleBtnRef} className={`button tempo-go${running ? ' stop' : ''}`}
               aria-disabled={!running && !canStart ? true : undefined}
               aria-describedby={!running && !canStart ? (drawProblem !== null ? 'tempo-summary tempo-draw-error' : 'tempo-summary') : undefined}
               onClick={running ? stop : start}>
@@ -415,6 +443,18 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
           </div>
 
         </>
+      )}
+      {ready && !consoleBtnInView && (
+        <div className="tempo-startbar" aria-hidden="true" data-testid="tempo-startbar">
+          <span className="tempo-startbar-text">
+            {band}{chosen !== null ? ` · ${fmt(chosen.perStringSec)} s` : ''}
+          </span>
+          <button type="button" tabIndex={-1} className={`button tempo-startbar-go${running ? ' stop' : ''}`}
+            aria-disabled={!running && !canStart ? true : undefined}
+            onClick={pinnedTap}>
+            {running ? 'Stop' : 'Start'}
+          </button>
+        </div>
       )}
     </div>
   );

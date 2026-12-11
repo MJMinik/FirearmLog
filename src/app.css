@@ -1702,3 +1702,32 @@ svg text { -webkit-user-select: none; user-select: none; }
 .tempo-repeat-note { margin-top: 0; text-align: left; }
 .tempo-silent-note { text-align: left; margin-top: 8px; }
 .tempo-status { min-height: 1.5em; margin-top: 10px; font-size: var(--fs-body); font-weight: 600; color: var(--text-dim); }
+
+/* ---------- Tempo: pinned Start bar (phones only) ----------
+   Sits directly on the tab bar (50px of buttons + its 0.5px rule + the safe area)
+   and wears the same surface, so it reads as part of the bottom chrome. It shows
+   only while the console's own Start is off screen; see TempoScreen.tsx. */
+.tempo-startbar {
+  position: fixed; left: 0; right: 0; bottom: calc(50.5px + env(safe-area-inset-bottom)); z-index: 9;
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 16px;
+  background: var(--tabbar-bg);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  border-top: 0.5px solid var(--separator);
+}
+.tempo-startbar-text {
+  flex: 1 1 0; min-width: 0; font-size: var(--fs-title3); font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tempo-startbar .button.tempo-startbar-go {
+  flex: none; width: auto; min-width: 110px; min-height: 48px; margin: 0; padding: 0 20px;
+  font-size: var(--fs-body); font-weight: 700;
+}
+.tempo-startbar .button.tempo-startbar-go.stop { background: var(--text); color: var(--bg-card); }
+/* Room under the last content so the bar never covers it. */
+.screen.has-startbar { padding-bottom: calc(72px + 72px + env(safe-area-inset-bottom)); }
+/* The sidebar layout (desktop) has no bottom bar, so no pinned one either. */
+@media (min-width: 900px) and (min-height: 500px) {
+  .tempo-startbar { display: none; }
+  .screen.has-startbar { padding-bottom: 32px; }
+}
