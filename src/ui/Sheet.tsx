@@ -38,8 +38,12 @@ export function isTopmost(token: symbol): boolean {
   return sheetStack[sheetStack.length - 1] === token;
 }
 
-export function Sheet({ title, onClose, children, dirty = false, onSaveRequest }: {
+export function Sheet({ title, onClose, children, dirty = false, onSaveRequest, footer }: {
   title: string; onClose: () => void; children: ReactNode;
+  // An action row that stays visible at the bottom of the sheet while the body
+  // scrolls (the Pick Drills sheet's "Add N Drills"). The title bar with Close
+  // is always pinned at the top.
+  footer?: ReactNode;
   // F-Universal-Guard (July 20 2026): when true, ANY dismiss gesture (backdrop
   // tap, Escape, X close button) first asks "Discard changes?" via the shared
   // DiscardChangesSheet — one policy on every form surface. Undirtied sheets
@@ -133,10 +137,11 @@ export function Sheet({ title, onClose, children, dirty = false, onSaveRequest }
       }}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={sheetRef} tabIndex={-1}>
         <div className="sheet-head">
-          <h3>{title}</h3>
+          <h2 className="sheet-title">{title}</h2>
           <button className="icon-btn" onClick={requestClose} aria-label="Close"><Icon name="close" size={18} /></button>
         </div>
         <div className="sheet-body">{children}</div>
+        {footer && <div className="sheet-foot">{footer}</div>}
       </div>
       {/* F-Universal-Guard: the shared "Discard changes?" confirm — same
           component and wording as the screen-form ‹ Cancel button and App's

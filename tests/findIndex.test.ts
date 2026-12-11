@@ -205,3 +205,30 @@ test('the license card sits under Settings and lands on Settings', () => {
   assert.equal(hit.parent, 'settings');
   assert.equal(hit.landing, 'Settings');
 });
+
+// Visual review M4 (11 Dec 2026): natural words that used to find nothing, or the wrong screen.
+test('natural words land where a shooter means (ammo count, inventory, sand, recoil spring, buy ...)', () => {
+  const entries = findEntries();
+  const ids = (q: string) => searchFindEntries(q, entries).map((e) => e.id);
+  for (const q of ['ammo count', 'inventory', 'rounds on hand']) {
+    assert.equal(ids(q)[0], 'ammo', `"${q}" should open Ammo first, got ${ids(q).join(', ')}`);
+  }
+  for (const q of ['sand', 'mud', 'dirty mag', 'needs cleaning']) {
+    assert.ok(ids(q).includes('magazines'), `"${q}" should find Magazines, got ${ids(q).join(', ')}`);
+  }
+  assert.equal(ids('sand')[0], 'magazines');
+  assert.equal(ids('dirty mag')[0], 'magazines');
+  // Both homes are offered: spare recoil springs live under Parts, a spring
+  // change on a gun is logged in Gun Maintenance. Order follows the index.
+  assert.ok(ids('recoil spring').includes('parts'), 'a spare recoil spring is found under Parts');
+  assert.ok(ids('recoil spring').includes('maintenance'), 'a recoil spring change is found under Gun Maintenance');
+  // "pay" must not open the license card ahead of the shooter's own costs.
+  assert.ok(ids('pay').includes('costs'), '"pay" should find Costs & Purchases');
+  assert.ok(ids('pay').indexOf('costs') < ids('pay').indexOf('settings-license'), '"pay": Costs & Purchases before the license entry');
+
+  for (const q of ['buy', 'purchase']) {
+    const r = ids(q);
+    assert.ok(r.includes('costs-purchase'), `"${q}" should find Log a purchase`);
+    assert.ok(r.indexOf('costs-purchase') < r.indexOf('settings-license'), `"${q}": Log a purchase must come before the license entry`);
+  }
+});

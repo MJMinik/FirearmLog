@@ -1,4 +1,7 @@
-// One picked magazine's Condition tag, on a session or a match.
+// One picked magazine's cleaning flag, on a session or a match (the stored
+// field is still called its condition tag; only the words the shooter sees
+// changed, 11 Dec 2026: any tag puts the magazine on the needs-cleaning list,
+// so the control says so).
 //
 // 30 Nov 2026, Michael (Quick Capture): "When you log magazines, the
 // condition section should not open. Rather, there should be an option to
@@ -19,9 +22,9 @@ import { CONDITION_TAGS } from '../lib/magConditions.ts';
 export function MagConditionField({ value, selectLabel, addLabel, onChange }: {
   /** The current tag ('' = none). */
   value: string;
-  /** Accessible name of the dropdown, e.g. "Condition for DR9-1". */
+  /** Accessible name of the dropdown, e.g. "Why it needs cleaning, DR9-1". */
   selectLabel: string;
-  /** Accessible name of the opener, e.g. "Add condition for DR9-1". */
+  /** Accessible name of the opener, e.g. "Flag for cleaning… DR9-1" (it starts with the visible words). */
   addLabel: string;
   onChange: (tag: string) => void;
 }) {
@@ -40,13 +43,13 @@ export function MagConditionField({ value, selectLabel, addLabel, onChange }: {
         <button type="button" className="link-btn mag-condition-add" aria-label={addLabel}
           style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center' }}
           onClick={() => { justOpened.current = true; setOpened(true); }}>
-          Add condition
+          Flag for cleaning…
         </button>
       </div>
     );
   }
   return (
-    <label className="field small">Condition
+    <label className="field small">Why it needs cleaning
       <select ref={selectRef} aria-label={selectLabel} value={value}
         onChange={(e) => { setOpened(true); onChange(e.target.value); }}>
         {CONDITION_TAGS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}

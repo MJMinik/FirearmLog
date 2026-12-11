@@ -367,7 +367,7 @@ export function App() {
     content = <MagazineDetail id={v.id} refreshKey={refreshKey}
       onBack={back}
       onEdit={() => push({ kind: 'magazine-form', id: v.id })}
-      onLogChange={() => push({ kind: 'magazine-parts-form', magId: v.id })}
+      onLogChange={() => push({ kind: 'magazine-parts-form', magId: v.id, fromPage: true })}
       onOpenEntry={(eid) => push({ kind: 'magazine-parts-form', magId: v.id, entryId: eid })}
       open={push} />;
   } else if (view?.kind === 'magazine-form') {
@@ -382,7 +382,7 @@ export function App() {
       onDirtyChange={reportFormDirty} onSaverChange={reportFormSaver} />;
   } else if (view?.kind === 'magazine-parts-form') {
     const v = view;
-    content = <MagazinePartsForm magId={v.magId} entryId={v.entryId} part={v.part}
+    content = <MagazinePartsForm magId={v.magId} entryId={v.entryId} part={v.part} fromPage={v.fromPage}
       onCancel={back}
       onSaved={() => { refresh(); back(); }}
       onDirtyChange={reportFormDirty} onSaverChange={reportFormSaver} />;
@@ -590,6 +590,11 @@ export function App() {
       {/* Desktop-only menu bar. Hidden by CSS below the desktop breakpoint, and
           its shortcut listener re-checks the same media gate per keystroke —
           so even a hardware keyboard on a small viewport stays untouched. */}
+      {/* Desktop keyboard order follows the page, so the sidebar (on the left)
+          is reached only after all of main. This is the first stop: hidden
+          until focused, it moves focus to the sidebar's Find box. The page's
+          order is not changed. Hidden on phone widths by CSS. */}
+      <button type="button" className="skip-link" onClick={focusFind}>Skip to the sidebar</button>
       <MenuBar onGoTab={setTab} onOpenView={menuOpen}
         sidebarHidden={sidebarHidden} onToggleSidebar={toggleSidebar} onFindScreen={focusFind} />
       {/* Session 59: while the log IS the sample, the exit stays pinned on

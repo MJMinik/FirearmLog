@@ -11,6 +11,7 @@ import type { LogFilter, LogKind } from '../lib/searchFilter.ts';
 import { competeFilterCount, emptyCompeteFilter } from '../lib/competeFilter.ts';
 import type { CompeteFilter } from '../lib/competeFilter.ts';
 import { Sheet } from './Sheet.tsx';
+import { SearchInput } from './ListSearch.tsx';
 import { removedOption } from './removedOption.ts';
 
 export function LogFilterBar({ value, onChange, firearms, shown, total }: {
@@ -53,8 +54,8 @@ export function LogFilterBar({ value, onChange, firearms, shown, total }: {
       {open && (
         <Sheet title="Search & Filter" onClose={() => setOpen(false)}>
           <label className="field">Search everything — places, guns, drills, instructors, match names, notes
-            <input type="search" value={value.query} placeholder="Type to search" enterKeyHint="search"
-              onChange={(e) => set('query', e.target.value)} />
+            <SearchInput value={value.query} onChange={(v) => set('query', v)} placeholder="Type to search"
+              ariaLabel="Search everything — places, guns, drills, instructors, match names, notes" />
           </label>
           <div className="field-row">
             <label className="field small">From

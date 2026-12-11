@@ -97,7 +97,7 @@ export function MagazinesScreen({ refreshKey, onBack, openForm, openDetail, open
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
       </div>
-      <h1 className="large-title">Magazines <InfoTip title="Magazines">Your magazines, grouped by the guns they fit. The round count is each mag&rsquo;s starting count plus every round your logged sessions attribute to it — pick the mags you ran when logging a session and the counts keep themselves. Tap a magazine to see its parts and when each was last replaced; set your own round intervals in Settings and a part that reaches one is marked Recommended.</InfoTip></h1>
+      <h1 className="large-title">Magazines <InfoTip title="Magazines">Your magazines, grouped by the guns they fit. The round count is each mag&rsquo;s starting count plus every round your logged sessions attribute to it — pick the mags you ran when logging a session and the counts keep themselves. Tap a magazine to see its parts and when each was last replaced; set your own round intervals in Settings and a part that reaches one is marked Recommended. A magazine you flagged for cleaning in a session or a match shows a Needs cleaning tag here until you mark it cleaned on its page.</InfoTip></h1>
       <button className="button" onClick={() => openForm()}>+ Add Magazine</button>
       <button className="button secondary" style={{ marginTop: 8 }} onClick={openPartsForm}>Log a parts change</button>
       {mags.length > 8 && <ListSearch value={q} onChange={setQ} placeholder="Search magazines" />}

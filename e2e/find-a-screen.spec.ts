@@ -231,3 +231,172 @@ test.describe('Find a screen — jumping to where you already are', () => {
     await expect(page.getByRole('button', { name: /^How the numbers work/ })).toHaveCount(0);
   });
 });
+
+// Visual review (11 Dec 2026): M1 keyboard, M2 placeholder contrast, M3 clear button.
+test.describe('Find a screen — keyboard, placeholder and clear button', () => {
+  test.beforeEach(async ({ page }) => { await seedDemo(page); });
+
+  test('M1: Enter opens the first result; with no results Enter does nothing', async ({ page }) => {
+    await goToFindBox(page);
+    await findInput(page).fill('optics');
+    const first = page.locator('[data-find-id]').filter({ visible: true }).first();
+    const id = await first.getAttribute('data-find-id');
+    expect(id).toBeTruthy();
+    await findInput(page).press('Enter');
+    const entry = findEntries().find((e) => e.id === id)!;
+    await expect(page.getByRole('heading', { name: entry.landing }).first()).toBeVisible();
+
+    await goToFindBox(page);
+    await findInput(page).fill('zzznotarealscreenzzz');
+    const headingBefore = await page.getByRole('heading', { level: 1 }).first().innerText();
+    await findInput(page).press('Enter');
+    await expect(findInput(page)).toBeFocused();
+    // Nothing opened: the screen's own title is the one it was before.
+    expect(await page.getByRole('heading', { level: 1 }).first().innerText()).toBe(headingBefore);
+    await expect(findInput(page)).toHaveValue('zzznotarealscreenzzz');
+  });
+
+  test('M1: ArrowDown moves focus from the box to the first result', async ({ page }) => {
+    await goToFindBox(page);
+    await findInput(page).fill('optics');
+    const first = page.locator('[data-find-id]').filter({ visible: true }).first();
+    const id = await first.getAttribute('data-find-id');
+    await findInput(page).press('ArrowDown');
+    await expect(page.locator(`[data-find-id="${id}"]`).filter({ visible: true }).first()).toBeFocused();
+  });
+
+  test('M2: placeholder text is at least 4.5:1 in both colour schemes', async ({ page }) => {
+    await goToFindBox(page);
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      // The engine can hand back the input's own colour for ::placeholder, so the
+      // app's rule is read from the stylesheet and its colour resolved in the
+      // current scheme. If the rule is deleted or loses opacity:1 this goes red.
+      const ratio = await findInput(page).evaluate((el) => {
+        const rule = Array.from(document.styleSheets).flatMap((sh) => Array.from(sh.cssRules))
+          .find((r): r is CSSStyleRule => r instanceof CSSStyleRule && r.selectorText === '::placeholder');
+        if (!rule) throw new Error('no ::placeholder rule in the stylesheet');
+        if (rule.style.opacity !== '1') throw new Error(`placeholder opacity is "${rule.style.opacity}", not 1`);
+        const probe = document.createElement('span');
+        probe.style.color = rule.style.color;
+        el.parentElement!.appendChild(probe);
+        const resolved = getComputedStyle(probe).color;
+        probe.remove();
+        const lum = (c: number[]) => {
+          const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const nums = (t: string) => (t.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+        const fg = nums(resolved);
+        const bg = nums(getComputedStyle(el).backgroundColor);
+        const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+        return (a + 0.05) / (b + 0.05);
+      });
+      expect(ratio, `${scheme} placeholder`).toBeGreaterThanOrEqual(4.5);
+    }
+    await page.emulateMedia({ colorScheme: null });
+  });
+
+  test('AU-12: Enter while an input method is composing does not open a result', async ({ page }) => {
+    await goToFindBox(page);
+    await findInput(page).fill('optics');
+    const headingBefore = await page.getByRole('heading', { level: 1 }).first().innerText();
+    await findInput(page).evaluate((el) => {
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+    });
+    await expect(findInput(page)).toBeFocused();
+    expect(await page.getByRole('heading', { level: 1 }).first().innerText()).toBe(headingBefore);
+    // The same key outside composition does open it (guards against a test that can never pass).
+    await findInput(page).press('Enter');
+    await expect.poll(async () => page.getByRole('heading', { level: 1 }).first().innerText()).not.toBe(headingBefore);
+  });
+
+  test('AU-13: the Log filter and Malfunctions search boxes use the app\'s own clear button', async ({ page }) => {
+    await gotoTab(page, 'Log');
+    await page.getByRole('button', { name: /Search & Filter/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Search & Filter' });
+    const box = dialog.getByRole('searchbox');
+    await expect(dialog.getByRole('button', { name: 'Clear search' })).toHaveCount(0);
+    await box.fill('gdt');
+    await expect(box.locator('xpath=..')).toHaveClass(/search-wrap/);
+    const clear = dialog.getByRole('button', { name: 'Clear search' });
+    await expect(clear).toBeVisible();
+    await clear.click();
+    await expect(box).toHaveValue('');
+    await expect(box).toBeFocused();
+    // The browser's own "x" is switched off for every box built on SearchInput.
+    const nativeHidden = await page.evaluate(() => Array.from(document.styleSheets).some((sh) =>
+      Array.from(sh.cssRules).some((r) => r instanceof CSSStyleRule
+        && r.selectorText.includes('.search-wrap input[type="search"]::-webkit-search-cancel-button') && r.style.display === 'none')));
+    expect(nativeHidden).toBe(true);
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    // And the Malfunctions search sheet.
+    await gotoSection(page, 'Malfunctions');
+    await page.getByRole('button', { name: /Search & Filter/ }).click();
+    const mDialog = page.getByRole('dialog', { name: 'Search & Filter' });
+    const mBox = mDialog.getByRole('searchbox');
+    await mBox.fill('jam');
+    await expect(mBox.locator('xpath=..')).toHaveClass(/search-wrap/);
+    await mDialog.getByRole('button', { name: 'Clear search' }).click();
+    await expect(mBox).toHaveValue('');
+    await expect(mBox).toBeFocused();
+  });
+
+  test('M3: the clear button is the app\'s own, 44 x 44, shown only with text, and it returns focus to the box', async ({ page }) => {
+    await goToFindBox(page);
+    const clear = findBox(page).getByRole('button', { name: 'Clear search' });
+    await expect(clear).toHaveCount(0);
+    await findInput(page).fill('optics');
+    await expect(clear).toBeVisible();
+    const box = (await clear.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    // The browser's own clear button is switched off by the app's stylesheet (the engine does not
+    // report a computed style for its internal pseudo-element, so the rule itself is read).
+    const hidden = await page.evaluate(() => Array.from(document.styleSheets).some((sheet) =>
+      Array.from(sheet.cssRules).some((r) => r instanceof CSSStyleRule
+        && r.selectorText.includes('::-webkit-search-cancel-button') && r.style.display === 'none')));
+    expect(hidden).toBe(true);
+    await clear.click();
+    await expect(findInput(page)).toHaveValue('');
+    await expect(findInput(page)).toBeFocused();
+    await expect(clear).toHaveCount(0);
+  });
+});
+
+// Visual review round 2 (NEW-1, NEW-2): the clear button is 44 x 44 at the right end of every
+// search box, centred on it, and never covers the text (the desktop sidebar's own button rule
+// used to stretch it across the whole box).
+async function checkClearButton(page: Page, input: ReturnType<Page['locator']>, where: string) {
+  await input.fill('optics');
+  const clear = input.locator('xpath=..').getByRole('button', { name: 'Clear search' });
+  await expect(clear, `${where}: clear button shown`).toBeVisible();
+  const ib = (await input.boundingBox())!;
+  const cb = (await clear.boundingBox())!;
+  expect(cb.width, `${where}: clear button width`).toBeLessThanOrEqual(48);
+  expect(cb.width, `${where}: clear button width`).toBeGreaterThanOrEqual(44);
+  expect(cb.x, `${where}: sits in the right-hand 60px`).toBeGreaterThanOrEqual(ib.x + ib.width - 60 - 1);
+  expect(cb.x + cb.width, `${where}: and inside the box`).toBeLessThanOrEqual(ib.x + ib.width + 1);
+  const dy = Math.abs((cb.y + cb.height / 2) - (ib.y + ib.height / 2));
+  expect(dy, `${where}: vertically centred on the input`).toBeLessThanOrEqual(1);
+  // A click in the middle of the box places the cursor; it must not wipe the text.
+  await input.click({ position: { x: ib.width / 2, y: ib.height / 2 } });
+  await expect(input, `${where}: text survives a click in the middle`).toHaveValue('optics');
+  await clear.click();
+  await expect(input, `${where}: clear empties the box`).toHaveValue('');
+  await expect(clear, `${where}: and the button goes`).toHaveCount(0);
+}
+
+test.describe('Search boxes: the clear button geometry', () => {
+  test.beforeEach(async ({ page }) => { await seedDemo(page); });
+
+  test('NEW-1/2: the Find box (desktop sidebar, or the phone More box)', async ({ page }) => {
+    await goToFindBox(page);
+    await checkClearButton(page, findInput(page), isDesktop(page) ? 'desktop sidebar' : 'phone More box');
+  });
+
+  test('NEW-1/2: a list search box', async ({ page }) => {
+    await gotoSection(page, 'Drills');
+    await checkClearButton(page, page.getByRole('main').getByRole('searchbox').first(), 'Drills list search');
+  });
+});

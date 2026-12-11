@@ -1261,9 +1261,18 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
           )}
         </div>
         {liveLocked && (
-          <span id="session-kind-locked-note" className="sr-only">
-            Locked. You have used your free live-fire sessions. Tap to see how to unlock it.
-          </span>
+          <>
+            <span id="session-kind-locked-note" className="sr-only">
+              Locked. You have used your free live-fire sessions. Tap to see how to unlock it.
+            </span>
+            {/* The same news for sighted shooters: the locked chips look
+                unavailable, so one visible line says why and that they can be
+                tapped. A screen reader already has the note above. */}
+            <p className="report-note" aria-hidden="true" data-testid="session-kind-locked-visible"
+              style={{ marginBottom: 12 }}>
+              Live practice and Class are locked. Tap either one to see why.
+            </p>
+          </>
         )}
         <label className={`field${problem?.field === 'date' ? ' invalid' : ''}`}>Date <span className="field-required-marker">(required)</span>
           <input
@@ -1414,8 +1423,8 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
                                   // two guns in the same session; same pattern as the
                                   // "Rounds through X with Y" input above.
                                   <MagConditionField value={magCondition[f.id]?.[m.id] ?? ''}
-                                    selectLabel={`Condition for ${m.label} with ${f.name}`}
-                                    addLabel={`Add condition for ${m.label} with ${f.name}`}
+                                    selectLabel={`Why it needs cleaning, ${m.label} with ${f.name}`}
+                                    addLabel={`Flag for cleaning… ${m.label} with ${f.name}`}
                                     onChange={(tag) => editMagCondition(f.id, m.id, tag)} />
                                 )}
                               </Fragment>
@@ -1437,8 +1446,8 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
                                     onChange={(e) => editMagCount(f.id, id, e.target.value)} />
                                 </div>
                                 <MagConditionField value={magCondition[f.id]?.[id] ?? ''}
-                                  selectLabel={`Condition for ${m?.label ?? 'a deleted magazine'} with ${f.name}`}
-                                  addLabel={`Add condition for ${m?.label ?? 'a deleted magazine'} with ${f.name}`}
+                                  selectLabel={`Why it needs cleaning, ${m?.label ?? 'a deleted magazine'} with ${f.name}`}
+                                  addLabel={`Flag for cleaning… ${m?.label ?? 'a deleted magazine'} with ${f.name}`}
                                   onChange={(tag) => editMagCondition(f.id, id, tag)} />
                               </Fragment>
                             );
@@ -2040,6 +2049,19 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
       {picking && (
         <Sheet title="Pick Drills" onClose={() => { setPicking(false); setQuickAdding(false); setQuickName(''); setQuickProblem(''); }}
           dirty={picked.size > 0 || quickName.trim() !== '' || quickProblem.trim() !== ''}
+          // The Add action stays in view at the bottom while the long list
+          // scrolls (visual review M17).
+          footer={!quickAdding && pickable.length > 0 ? (
+            <>
+              <button className="button" disabled={picked.size === 0} onClick={addPickedDrills}>
+                Add{picked.size > 0 ? ` ${picked.size}` : ''} {picked.size === 1 ? 'Drill' : 'Drills'}
+              </button>
+              <button className="button secondary"
+                onClick={() => { setQuickName(''); setQuickProblem(''); setQuickAdding(true); }}>
+                + New drill
+              </button>
+            </>
+          ) : undefined}
           // Save-from-guard: when drills are selected, "Save" means "Add them".
           // Only valid when at least one drill is actually picked (not during the
           // quick-add flow, where the saver is the quick-add save button itself).
@@ -2075,7 +2097,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
           {!quickAdding && pickable.length > 0 && <div className="drill-pick-body">
           {groupDrills(pickable).map((section) => (
             <Fragment key={section.key}>
-              <h2 className="menu-group-title drill-pick-group">{section.label}</h2>
+              <h3 className="menu-group-title drill-pick-group">{section.label}</h3>
               <p className="menu-group-sub">{section.sub}</p>
               <div className="card drill-pick-card">
               {section.drills.map((d) => {
@@ -2096,18 +2118,6 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
             </Fragment>
           ))}
           </div>}
-          {!quickAdding && pickable.length > 0 && (
-            <>
-              <button className="button" style={{ marginTop: 12 }} disabled={picked.size === 0} onClick={addPickedDrills}>
-                Add{picked.size > 0 ? ` ${picked.size}` : ''} {picked.size === 1 ? 'Drill' : 'Drills'}
-              </button>
-              <button className="button secondary" style={{ marginTop: 8 }}
-                onClick={() => { setQuickName(''); setQuickProblem(''); setQuickAdding(true); }}>
-                + New drill
-              </button>
-            </>
-          )}
-
           {quickAdding && (
             // Lightweight quick-add: name only. Gun type + fire are pre-filled
             // from the session context and shown so the shooter knows what's set;

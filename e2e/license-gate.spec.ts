@@ -107,6 +107,9 @@ test.describe('The free limit: nine, ten, and the wall', () => {
     await gotoTab(page, 'Log');
     await page.getByText('E2E Own Range 3').first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
+    // The form is usable before its saved record has loaded, and a tap in that gap is overwritten when it lands;
+    // "Session Report" renders only once the record is in, so wait for it before the first interaction.
+    await expect(page.getByRole('button', { name: 'Session Report' })).toBeVisible();
     await expect(page.getByRole('button', { name: /, locked$/ })).toHaveCount(0);
     await kindChip(page, 'Class').click();
     await expect(wall(page)).toHaveCount(0);
@@ -131,6 +134,9 @@ test.describe('The free limit: nine, ten, and the wall', () => {
     // Reopen it: the two live chips are locked exactly as on a new form.
     await page.getByText('H2 Dry Range').first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
+    // The form is usable before its saved record has loaded, and a tap in that gap is overwritten when it lands;
+    // "Session Report" renders only once the record is in, so wait for it before the first interaction.
+    await expect(page.getByRole('button', { name: 'Session Report' })).toBeVisible();
     await expect(kindChip(page, 'Dry fire')).toHaveAttribute('aria-pressed', 'true');
     await expect(kindChip(page, 'Live practice, locked')).toBeVisible();
     await expect(kindChip(page, 'Class, locked')).toBeVisible();
@@ -154,6 +160,9 @@ test.describe('The free limit: nine, ten, and the wall', () => {
     // A Live session stays editable in full, and can be changed TO dry fire.
     await page.getByText('E2E Own Range 4').first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
+    // The form is usable before its saved record has loaded, and a tap in that gap is overwritten when it lands;
+    // "Session Report" renders only once the record is in, so wait for it before the first interaction.
+    await expect(page.getByRole('button', { name: 'Session Report' })).toBeVisible();
     await expect(page.getByRole('button', { name: /, locked$/ })).toHaveCount(0);
     await kindChip(page, 'Dry fire').click();
     await expect(wall(page)).toHaveCount(0);
@@ -170,12 +179,18 @@ test.describe('The free limit: nine, ten, and the wall', () => {
     await gotoTab(page, 'Log');
     await page.getByText('E2E Planned Range').first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
+    // The form is usable before its saved record has loaded, and a tap in that gap is overwritten when it lands;
+    // "Session Report" renders only once the record is in, so wait for it before the first interaction.
+    await expect(page.getByRole('button', { name: 'Session Report' })).toBeVisible();
     await page.getByRole('button', { name: /Convert to logged session/ }).click();
 
     await expect(wall(page)).toBeVisible();
     await wall(page).getByRole('button', { name: 'Back to the form' }).click();
     // Still the plan: same heading, the Convert button is still offered.
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
+    // The form is usable before its saved record has loaded, and a tap in that gap is overwritten when it lands;
+    // "Session Report" renders only once the record is in, so wait for it before the first interaction.
+    await expect(page.getByRole('button', { name: 'Session Report' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Convert to logged session/ })).toBeVisible();
     await expect(page.getByLabel('Where')).toHaveValue('E2E Planned Range');
   });
@@ -406,5 +421,111 @@ test.describe('The license and Save, Load and Clear All', () => {
     await page.getByRole('button', { name: 'Clear sample & start' }).click();
     await expect(page.getByRole('heading', { name: 'Set up your log' })).toBeVisible({ timeout: 20_000 });
     expect((await storedSettings(page))?.licence).toBeTruthy();
+  });
+});
+
+// Visual review (11 Dec 2026): H4 the wall no longer offers the Dry fire
+// workaround; M5 the card keeps focus and announces its result.
+test.describe('Visual review: the wall sentence and the card status line', () => {
+  test('H4: the wall does not suggest logging today as Dry fire', async ({ page }) => {
+    await seedDemo(page);
+    await seedOwnSessions(page, 10);
+    await openNewSessionForm(page);
+    await kindChip(page, 'Live practice, locked').click();
+    await expect(wall(page)).toContainText('Logging more Live practice or Class sessions takes a license.');
+    await expect(wall(page)).not.toContainText('log today');
+    await expect(wall(page)).not.toContainText(/as Dry fire or as a match/);
+  });
+
+  test('M5: after adding and after removing a license, focus is on the status block and a separate hidden status says what happened', async ({ page }) => {
+    await seedDemo(page);
+    await gotoSection(page, 'Settings');
+    const card = page.getByTestId('licence-card');
+    const status = card.locator('.licence-status');
+    const outcome = card.getByTestId('licence-outcome');
+    // On load the live region is empty and the status line is not itself a live region.
+    await expect(outcome).toHaveAttribute('role', 'status');
+    // Read at once, not with a retrying assertion: a message that cleared itself after a few seconds would pass that.
+    expect(await outcome.textContent(), 'empty on load').toBe('');
+    await expect(status).not.toHaveAttribute('role', /.*/);
+    await expect(status).toHaveAttribute('tabindex', '-1');
+    await expect(status).not.toBeFocused();
+    await card.getByLabel('Paste your license').fill(await signTestLicence({ to: 'E2E Tester' }));
+    await card.getByRole('button', { name: 'Add license' }).click();
+    await expect(page.getByTestId('licence-line')).toBeVisible();
+    await expect(status).toBeFocused();
+    await expect(outcome).toHaveText('License added.');
+
+    await card.getByRole('button', { name: /Remove license/ }).click();
+    await page.getByRole('dialog', { name: 'Remove license?' }).getByRole('button', { name: 'Remove license' }).click();
+    await expect(page.getByTestId('licence-count')).toBeVisible();
+    await expect(status).toBeFocused();
+    await expect(outcome).toHaveText('License removed.');
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
+    // The message clears itself so the next add or remove is read again.
+    await expect(outcome).toHaveText('', { timeout: 8000 });
+  });
+
+  test('AU-10 negatives: a license added somewhere else is neither announced nor given focus on the card', async ({ page }) => {
+    await seedDemo(page);
+    await seedOwnSessions(page, 10);
+    await openNewSessionForm(page);
+    await kindChip(page, 'Live practice, locked').click();
+    await wall(page).getByLabel('Paste your license').fill(await signTestLicence({ to: 'Wall Tester' }));
+    await wall(page).getByRole('button', { name: 'Add license' }).click();
+    await expect(wall(page)).toHaveCount(0);
+    await page.getByRole('button', { name: /Cancel/ }).click();
+    const discard = page.getByRole('button', { name: 'Discard' });
+    if (await discard.count()) await discard.first().click();
+    await gotoSection(page, 'Settings');
+    const card = page.getByTestId('licence-card');
+    await expect(page.getByTestId('licence-line')).toBeVisible();
+    expect(await card.getByTestId('licence-outcome').textContent(), 'nothing announced for a license added elsewhere').toBe('');
+    await expect(card.locator('.licence-status')).not.toBeFocused();
+    expect(await page.evaluate(() => document.activeElement?.closest('[data-testid="licence-card"]') !== null)).toBe(false);
+  });
+
+  test('AU-02: a sheet opened from inside a card keeps the normal sheet title look', async ({ page }) => {
+    await seedDemo(page);
+    await gotoSection(page, 'Settings');
+    const card = page.getByTestId('licence-card');
+    await card.getByLabel('Paste your license').fill(await signTestLicence({ to: 'E2E Tester' }));
+    await card.getByRole('button', { name: 'Add license' }).click();
+    await card.getByRole('button', { name: /Remove license/ }).click();
+    const title = page.getByRole('dialog', { name: 'Remove license?' }).locator('.sheet-title');
+    await expect(title).toHaveText('Remove license?');
+    const m = await title.evaluate((el) => ({
+      tt: getComputedStyle(el).textTransform, ls: getComputedStyle(el).letterSpacing,
+      color: getComputedStyle(el).color, body: getComputedStyle(document.body).color,
+      inCard: !!el.closest('.card'),
+    }));
+    expect(m.inCard, 'the sheet really is inside a card').toBe(true);
+    expect(m.tt).toBe('none');
+    expect(m.ls).toBe('normal');
+    expect(m.color).toBe(m.body);
+    // M18 in a second sheet: the title is the sheet's one h2, and nothing outranks it inside.
+    const levels = await page.getByRole('dialog', { name: 'Remove license?' })
+      .evaluate((el) => Array.from(el.querySelectorAll('h1,h2,h3,h4,h5,h6')).map((h) => Number(h.tagName[1])));
+    expect(levels).toEqual([2]);
+  });
+});
+
+test.describe('Visual review M6: the locked kinds say why on screen', () => {
+  test('at ten the form shows one visible line under the kind group, and only then', async ({ page }) => {
+    await seedDemo(page);
+    await openNewSessionForm(page);
+    await expect(page.getByText('Live practice and Class are locked. Tap either one to see why.')).toHaveCount(0);
+    await seedOwnSessions(page, 10);
+    await openNewSessionForm(page);
+    const line = page.getByText('Live practice and Class are locked. Tap either one to see why.');
+    await expect(line).toBeVisible();
+    // Sighted shooters read it; screen readers keep the existing note and chip names.
+    await expect(kindChip(page, 'Live practice, locked')).toBeVisible();
+    await expect(kindChip(page, 'Dry fire')).toHaveAttribute('aria-pressed', 'true');
+    // It sits under the group, not somewhere else on the form.
+    const group = (await page.getByRole('group', { name: 'Session kind' }).boundingBox())!;
+    const text = (await line.boundingBox())!;
+    expect(text.y).toBeGreaterThanOrEqual(group.y + group.height - 1);
+    expect(text.y - (group.y + group.height)).toBeLessThan(40);
   });
 });

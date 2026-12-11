@@ -394,9 +394,10 @@ test.describe('Tempo trainer: the class table', () => {
     for (const bad of ['0.99', '', '0', '-3']) {
       await peakField(page).fill(bad);
       await expect(noRows.first(), `peak "${bad}"`).toBeVisible();
-      // Said once on the peak line (and once as the reason Start is blocked),
-      // and tied to the field for a screen reader.
-      await expect(noRows).toHaveCount(2);
+      // Said once, on the peak line, and tied to the field for a screen reader.
+      // The line beside Start only points back at it (visual review M8).
+      await expect(noRows).toHaveCount(1);
+      await expect(summary(page)).toHaveText('Fix the peak time above to see the pace.');
       await expect(peakField(page)).toHaveAttribute('aria-invalid', 'true');
       await expect(peakField(page)).toHaveAttribute('aria-describedby', 'tempo-peak-line');
       await expect(main(page).locator('#tempo-peak-line')).toHaveAttribute('role', 'status');
@@ -557,13 +558,15 @@ test.describe('Tempo trainer: the draw', () => {
     ];
     for (const [draw, line] of blocked) {
       await drawField(page).fill(draw);
-      await expect(summary(page), `draw "${draw}"`).toHaveText(line);
+      // The console only points at the Draw field; the reason sits under it.
+      await expect(summary(page), `draw "${draw}"`).toHaveText('Fix the draw time below to see the pace.');
+      await expect(main(page).locator('#tempo-draw-error')).toHaveText(line);
       // The field is marked wrong and points a screen reader at the reason.
       await expect(drawField(page)).toHaveAttribute('aria-invalid', 'true');
-      expect(await drawField(page).getAttribute('aria-describedby')).toContain('tempo-summary');
+      expect(await drawField(page).getAttribute('aria-describedby')).toContain('tempo-draw-error');
       await expect(startBtn(page)).toHaveAttribute('aria-disabled', 'true');
       // The reason is tied to the button for a screen reader, and the button stays focusable.
-      await expect(startBtn(page)).toHaveAccessibleDescription(line);
+      await expect(startBtn(page)).toHaveAccessibleDescription(`Fix the draw time below to see the pace. ${line}`);
       await startBtn(page).focus();
       await expect(startBtn(page)).toBeFocused();
       await startBtn(page).click({ force: true });
@@ -579,7 +582,7 @@ test.describe('Tempo trainer: the draw', () => {
     await drawField(page).fill('1.009');
     await expect(summary(page)).toHaveText('Draw 1.00 s, then four beats about 0.48 s apart. Last beat at 2.94 s.');
     await drawField(page).fill('2.939');
-    await expect(summary(page)).toHaveText('That draw leaves under a tenth of a second between the other four beats. Set a shorter draw or pick a slower class.');
+    await expect(main(page).locator('#tempo-draw-error')).toHaveText('That draw leaves under a tenth of a second between the other four beats. Set a shorter draw or pick a slower class.');
     // And the beat is scheduled from the figure shown: 1.009 plays at 1.00.
     await drawField(page).fill('1.009');
     await startBtn(page).click();
@@ -1137,4 +1140,165 @@ test.describe('Tempo trainer: small screens', () => {
     expect(await px('.tempo-count')).toBeGreaterThanOrEqual(120);
     await stopBtn(page).click();
   });
+});
+
+// Visual-review fixes (11 Dec 2026): the console moves up, an invalid peak is
+// said once, errors look like errors, a blocked Start says why beside it, the
+// silent switch is mentioned, and the class table survives enlarged text.
+test.describe('Tempo trainer: visual review fixes', () => {
+  test('M7: the console card comes right after the class table and before the Draw card', async ({ page }) => {
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    const y = async (sel: string) => (await main(page).locator(sel).first().boundingBox())!.y;
+    const order = await page.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll('main .screen > .card'));
+      return cards.map((c) => (c.querySelector('table') ? 'table' : c.classList.contains('tempo-console') ? 'console' : c.querySelector('input[type=number]') ? 'draw' : 'settings'));
+    });
+    expect(order).toEqual(['settings', 'table', 'console', 'draw']);
+    const start = (await startBtn(page).boundingBox())!;
+    const drawTop = await y('input[aria-describedby*="tempo-"]');
+    expect(start.y).toBeLessThan(drawTop);
+    // Measured for the report: the distance from the top of the page to Start.
+    const top = await startBtn(page).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    console.log(`Start button page offset: ${Math.round(top)} px`);
+  });
+
+  test('M8: an invalid peak is said once, and the Draw field is not described by it', async ({ page }) => {
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await main(page).getByRole('button', { name: 'Use my own figure' }).click();
+    await peakField(page).fill('0.5');
+    await expect(main(page).getByText('Type a peak of 1.00 seconds or more to see the times.')).toHaveCount(1);
+    await expect(peakField(page)).toHaveAttribute('aria-describedby', 'tempo-peak-line');
+    expect(await drawField(page).getAttribute('aria-describedby') ?? '').not.toContain('tempo-summary');
+    await expect(drawField(page)).not.toHaveAttribute('aria-invalid', 'true');
+    // Fixing the peak puts the pace line and the Draw description back.
+    await peakField(page).fill('9.2');
+    await drawField(page).fill('99');
+    expect(await drawField(page).getAttribute('aria-describedby')).toContain('tempo-draw-error');
+  });
+
+  test('M9: a field in error looks in error in both colour schemes, by its border and its message', async ({ page }) => {
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await main(page).getByRole('button', { name: 'Use my own figure' }).click();
+    const border = (loc: ReturnType<typeof peakField>) => loc.evaluate((el) => getComputedStyle(el).borderTopColor);
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await peakField(page).fill('9.2');
+      const ok = await border(peakField(page));
+      await peakField(page).fill('0.5');
+      await expect(peakField(page)).toHaveAttribute('aria-invalid', 'true');
+      expect(await border(peakField(page)), `${scheme}: peak border changes`).not.toBe(ok);
+      const msg = await contrastOf(page, '#tempo-peak-line');
+      expect(msg.contrast, `${scheme}: message contrast`).toBeGreaterThanOrEqual(4.5);
+      // The Draw field too, when the draw is the problem.
+      await peakField(page).fill('9.2');
+      await drawField(page).fill('99');
+      await expect(drawField(page)).toHaveAttribute('aria-invalid', 'true');
+      expect(await border(drawField(page)), `${scheme}: draw border changes`).not.toBe(ok);
+      // Not by colour alone: a message sits directly under the field, readable.
+      const drawMsg = main(page).locator('#tempo-draw-error');
+      await expect(drawMsg).toBeVisible();
+      const fieldBox = (await drawField(page).boundingBox())!;
+      const msgBox = (await drawMsg.boundingBox())!;
+      expect(msgBox.y, `${scheme}: message is under the field`).toBeGreaterThanOrEqual(fieldBox.y + fieldBox.height - 1);
+      expect(msgBox.y - (fieldBox.y + fieldBox.height), `${scheme}: and close to it`).toBeLessThan(24);
+      expect((await contrastOf(page, '#tempo-draw-error')).contrast, `${scheme}: draw message contrast`).toBeGreaterThanOrEqual(4.5);
+      // The peak message names the problem in words too, beyond the border.
+      await peakField(page).fill('0.5');
+      await expect(main(page).locator('#tempo-peak-line')).toHaveText(/Type a peak of/);
+      await peakField(page).fill('9.2');
+      await drawField(page).fill('1');
+    }
+    await page.emulateMedia({ colorScheme: null });
+  });
+
+  test('M10: a blocked Start looks blocked, and its reason is said once in the console', async ({ page }) => {
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    const opacity = () => startBtn(page).evaluate((el) => getComputedStyle(el).opacity);
+    expect(await opacity(), 'a live Start is fully opaque').toBe('1');
+    await drawField(page).fill('99');
+    const consoleCard = main(page).locator('.tempo-console');
+    await expect(startBtn(page)).toHaveAttribute('aria-disabled', 'true');
+    expect(await opacity(), 'a blocked Start is dimmed like the app\'s other unavailable buttons').toBe('0.5');
+    await expect(consoleCard.locator('#tempo-summary')).toBeVisible();
+    await expect(startBtn(page)).toHaveAccessibleDescription(/Fix the draw time below[\s\S]*as long as the whole string/);
+    // Exactly one live status carries the reason, and it is the one in the console.
+    const statuses = main(page).locator('[role=status]').filter({ hasText: /Fix the draw time below/ });
+    await expect(statuses).toHaveCount(1);
+    await expect(consoleCard.locator('[role=status]').filter({ hasText: /Fix the draw time below/ })).toHaveCount(1);
+    const reason = (await consoleCard.locator('#tempo-summary').boundingBox())!;
+    const start = (await startBtn(page).boundingBox())!;
+    expect(Math.abs(start.y - (reason.y + reason.height))).toBeLessThan(80);
+    // Mutation proof (run by hand): delete `.button[aria-disabled='true'] { opacity: 0.5 }` in app.css and the 0.5 line goes red.
+  });
+
+  test('M11: the silent-mode line is always on the console card', async ({ page }) => {
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await expect(main(page).locator('.tempo-console')).toContainText('On an iPhone, silent mode mutes these tones. The dot keeps time either way.');
+  });
+
+  test('AU-03: at normal text and 320 wide a time and its unit stay on one line', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    const rows = main(page).locator('.tempo-row');
+    const n = await rows.count();
+    expect(n).toBeGreaterThan(3);
+    for (let i = 0; i < n; i++) {
+      const cells = rows.nth(i).locator('td');
+      for (let j = 0; j < await cells.count(); j++) {
+        const h = (await cells.nth(j).boundingBox())!.height;
+        expect(h, `row ${i} cell ${j} is one line`).toBeLessThan(60);
+      }
+    }
+    const lines = await main(page).locator('.tempo-row td').evaluateAll((tds) => tds.map((td) => {
+      const r = document.createRange(); r.selectNodeContents(td);
+      return new Set(Array.from(r.getClientRects()).map((x) => Math.round(x.top))).size;
+    }));
+    expect(Math.max(...lines)).toBe(1);
+  });
+
+  for (const width of [320, 390]) {
+    test(`H2: at 200% text and ${width} wide every table cell is reachable and the page does not scroll sideways`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await seedDemo(page);
+      await openTempo(page, 'Smoke & Hope');
+      await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+      const m = await page.evaluate(() => {
+        const wrap = document.querySelector('.tempo-table-wrap') as HTMLElement;
+        const w = wrap.getBoundingClientRect();
+        const cells = Array.from(wrap.querySelectorAll('th, td, caption')).map((c) => {
+          const r = c.getBoundingClientRect();
+          return { right: r.right, left: r.left, text: c.textContent };
+        });
+        const card = wrap.closest('.card')!.getBoundingClientRect();
+        return {
+          docW: document.documentElement.scrollWidth, vw: window.innerWidth,
+          scrolls: wrap.scrollWidth > wrap.clientWidth + 1,
+          wrapRight: w.right, cardRight: card.right, cardLeft: card.left,
+          maxRight: Math.max(...cells.map((c) => c.right)),
+          role: wrap.getAttribute('role'), name: wrap.getAttribute('aria-label'), tab: wrap.tabIndex,
+        };
+      });
+      expect(m.docW, 'no page-level sideways scroll').toBe(m.vw);
+      expect(m.wrapRight, 'the scroll area stays inside the card').toBeLessThanOrEqual(m.cardRight + 1);
+      // Either every cell sits inside the card, or the area scrolls and is a named, focusable region.
+      if (m.maxRight > m.cardRight + 1) {
+        expect(m.scrolls).toBe(true);
+        expect(m.role).toBe('region');
+        expect(m.name).toBeTruthy();
+        expect(m.tab).toBe(0);
+      }
+      // The last column can be scrolled into view inside the card.
+      await page.evaluate(() => { const w = document.querySelector('.tempo-table-wrap')!; w.scrollLeft = w.scrollWidth; });
+      const last = (await main(page).locator('.tempo-row').first().locator('td').last().boundingBox())!;
+      const cardBox = (await main(page).locator('.tempo-table-wrap').boundingBox())!;
+      expect(last.x + last.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 1);
+      expect(last.x).toBeGreaterThanOrEqual(cardBox.x - 1);
+    });
+  }
 });

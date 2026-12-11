@@ -46,6 +46,7 @@ import { spanStartDate } from '../lib/trends.ts';
 import type { MonthBucket, RoundsFilter } from '../lib/dashboard.ts';
 import { magsNeedingCleaning } from '../lib/magCleaning.ts';
 import type { MagCleaningItem } from '../lib/magCleaning.ts';
+import { conditionDetailText } from '../lib/magConditions.ts';
 import { updateMagazine } from '../lib/magazineWrites.ts';
 import { dismissAlertKeys } from '../lib/dismissals.ts';
 import { MSG_SAVE_FAILED } from '../lib/waitingLock.ts';
@@ -397,7 +398,7 @@ function MagCleaningRow({ item, onTap, onDismiss, onMarkCleaned }: {
       <button className="row-tap" style={{ flex: 1 }} onClick={onTap}>
         <span className="label">
           {item.magLabel}: needs cleaning
-          <div className="row-sub">{item.detail}</div>
+          <div className="row-sub">{conditionDetailText(item.detail, item.tag)}</div>
         </span>
         <span className="badge bad">Due</span>
       </button>
@@ -506,12 +507,30 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
   const [actionProblem, setActionProblem] = useState('');
   const dismissedNow = useRef(dismissed);
   useEffect(() => { dismissedNow.current = dismissed; });
+  // After a dismissal the row that held focus is gone, so focus would fall to
+  // the top of the page. It moves to the Needs Attention heading (or the page
+  // title when that card has emptied) and a polite status says "Dismissed".
+  const needsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const homeTitleRef = useRef<HTMLHeadingElement>(null);
+  const focusAfterDismiss = useRef(false);
+  const [dismissNote, setDismissNote] = useState('');
+  useEffect(() => {
+    if (!focusAfterDismiss.current) return;
+    const target = needsHeadingRef.current ?? homeTitleRef.current;
+    if (target) { target.focus(); focusAfterDismiss.current = false; }
+  });
   const saveDismissed = useCallback(async (entries: Record<string, string>) => {
     const before = dismissedNow.current;
     setActionProblem('');
+    focusAfterDismiss.current = true;
+    // Cleared first, and told only once the write has succeeded, so a second
+    // dismissal changes the text again and is read out again.
+    setDismissNote('');
     setDismissed((prev) => ({ ...prev, ...entries }));
     try {
-      setDismissed(await dismissAlertKeys(entries));
+      const saved = await dismissAlertKeys(entries);
+      setDismissed(saved);
+      setDismissNote('Dismissed');
     } catch (e) {
       console.error('Dismiss failed', e);
       setDismissed((prev) => {
@@ -522,6 +541,7 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
         return out;
       });
       setActionProblem(MSG_SAVE_FAILED);
+      setDismissNote('');
     }
   }, []);
 
@@ -617,7 +637,8 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
 
   return (
     <div className="screen">
-      <h1 className="large-title">FirearmLog</h1>
+      <h1 className="large-title" ref={homeTitleRef} tabIndex={-1}>FirearmLog</h1>
+      <p className="sr-only" role="status">{dismissNote}</p>
       {empty ? (
         <>
           {/* Story frame (DESIGN_DIRECTION §4): the skip path tells the SAME
@@ -744,7 +765,7 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
           {/* ---- Needs Attention (dismissible) ---- */}
           {(showBackup || alerts.length > 0 || magCleaning.length > 0 || homeMagParts.count > 0 || dueRems.length > 0 || lowCans.length > 0 || (trainingGap !== null && trainingGap >= 14) || (ratingTrend?.dipping)) && (
             <div className="card" style={{ marginTop: 16 }}>
-              <h2>Needs Attention</h2>
+              <h2 ref={needsHeadingRef} tabIndex={-1}>Needs Attention</h2>
               {actionProblem && <p className="report-note" role="alert">{actionProblem}</p>}
               {showBackup && (
                 <button className="row-tap" onClick={onGoBackup}>

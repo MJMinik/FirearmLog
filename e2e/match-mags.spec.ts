@@ -306,15 +306,15 @@ test.describe('Magazines in competitions: the match form', () => {
     // there is no accessible way to scope it to "DR9-1's" specifically (see
     // NOTES), which is why this test only ever picks one mag.
     // 30 Nov 2026: the dropdown no longer opens by itself. Picking a mag shows
-    // an "Add condition" control; the dropdown appears where that is tapped,
+    // an "Flag for cleaning" control; the dropdown appears where that is tapped,
     // and takes focus.
     await expect(magSection.locator('select')).toHaveCount(0);
-    const add = magSection.getByRole('button', { name: 'Add condition for DR9-1', exact: true });
-    await expect(add).toHaveText('Add condition');
+    const add = magSection.getByRole('button', { name: 'Flag for cleaning… DR9-1', exact: true });
+    await expect(add).toHaveText('Flag for cleaning…');
     expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await add.click();
-    await expect(magSection.getByLabel('Condition for DR9-1', { exact: true })).toBeFocused();
-    await expect(magSection.getByRole('button', { name: /Add condition/ })).toHaveCount(0);
+    await expect(magSection.getByLabel('Why it needs cleaning, DR9-1', { exact: true })).toBeFocused();
+    await expect(magSection.getByRole('button', { name: /^Flag for cleaning…/ })).toHaveCount(0);
     await magSection.locator('select').selectOption({ label: 'Sand' });
 
     await clickSave(page);
@@ -327,10 +327,10 @@ test.describe('Magazines in competitions: the match form', () => {
     await magSection.locator('.checklist-disclosure').click();
     await expect(magSection.locator('select')).toHaveValue('sand');
     // A saved tag shows its dropdown straight away, never behind a tap.
-    await expect(magSection.getByRole('button', { name: /Add condition/ })).toHaveCount(0);
+    await expect(magSection.getByRole('button', { name: /^Flag for cleaning…/ })).toHaveCount(0);
     // Clearing it to "No tag" leaves the dropdown where it is (no jump back
     // to the button under the shooter's finger), then the tag goes back on.
-    await magSection.locator('select').selectOption({ label: 'No tag' });
+    await magSection.locator('select').selectOption({ label: 'Not flagged' });
     await expect(magSection.locator('select')).toHaveValue('');
     await magSection.locator('select').selectOption({ label: 'Sand' });
 
@@ -350,13 +350,13 @@ test.describe('Magazines in competitions: the match form', () => {
     await magSection.locator('.checklist-disclosure').click();
     await pickMags(page, magSection, ALL_MAGS, ['DR9-1', 'DR9-2']);
     await expect(magSection.locator('select')).toHaveCount(0);
-    await expect(magSection.getByRole('button', { name: /^Add condition for / })).toHaveCount(2);
+    await expect(magSection.getByRole('button', { name: /^Flag for cleaning…/ })).toHaveCount(2);
 
-    await magSection.getByRole('button', { name: 'Add condition for DR9-2', exact: true }).click();
+    await magSection.getByRole('button', { name: 'Flag for cleaning… DR9-2', exact: true }).click();
     await expect(magSection.locator('select')).toHaveCount(1);
-    await expect(magSection.getByLabel('Condition for DR9-2', { exact: true })).toBeVisible();
-    await expect(magSection.getByRole('button', { name: 'Add condition for DR9-1', exact: true })).toBeVisible();
-    await magSection.getByLabel('Condition for DR9-2', { exact: true }).selectOption({ label: 'Rain' });
+    await expect(magSection.getByLabel('Why it needs cleaning, DR9-2', { exact: true })).toBeVisible();
+    await expect(magSection.getByRole('button', { name: 'Flag for cleaning… DR9-1', exact: true })).toBeVisible();
+    await magSection.getByLabel('Why it needs cleaning, DR9-2', { exact: true }).selectOption({ label: 'Rain' });
 
     await clickSave(page);
     await expect(page.getByRole('heading', { name: 'Quiet Picker Match' })).toBeVisible();
@@ -366,11 +366,11 @@ test.describe('Magazines in competitions: the match form', () => {
     await reopenForEdit(page);
     await magSection.locator('.checklist-disclosure').click();
     await expect(magSection.locator('select')).toHaveCount(1);
-    await expect(magSection.getByLabel('Condition for DR9-2', { exact: true })).toHaveValue('rain');
-    await expect(magSection.getByRole('button', { name: 'Add condition for DR9-1', exact: true })).toBeVisible();
+    await expect(magSection.getByLabel('Why it needs cleaning, DR9-2', { exact: true })).toHaveValue('rain');
+    await expect(magSection.getByRole('button', { name: 'Flag for cleaning… DR9-1', exact: true })).toBeVisible();
 
     // Un-pick and re-pick the untagged mag after opening it: it starts closed again.
-    await magSection.getByRole('button', { name: 'Add condition for DR9-1', exact: true }).click();
+    await magSection.getByRole('button', { name: 'Flag for cleaning… DR9-1', exact: true }).click();
     await expect(magSection.locator('select')).toHaveCount(2);
     await pickMags(page, magSection, ALL_MAGS, ['DR9-2']);
     await pickMags(page, magSection, ALL_MAGS, ['DR9-1', 'DR9-2']);
@@ -388,7 +388,7 @@ test.describe('Magazines in competitions: the match form', () => {
     // The 21 Aug 2026 board-adopted expansion: Water/Snow/Dust join the
     // original five tags in this same <select> (cheap to check here, before
     // saving, rather than spending a whole test on it).
-    await magSection.getByRole('button', { name: /^Add condition for / }).click();
+    await magSection.getByRole('button', { name: /^Flag for cleaning…/ }).click();
     const tagOptions = await magSection.locator('select').locator('option').allTextContents();
     for (const label of ['Water', 'Snow', 'Dust']) expect(tagOptions).toContain(label);
 
@@ -435,8 +435,8 @@ test.describe('Magazines in competitions: the match form', () => {
     // pipeline rather than only read as an <option> label.
     // Open both dropdowns (30 Nov 2026: neither opens by itself). Each click
     // removes its own button, so the first remaining one is clicked twice.
-    await magSection.getByRole('button', { name: /^Add condition for / }).first().click();
-    await magSection.getByRole('button', { name: /^Add condition for / }).first().click();
+    await magSection.getByRole('button', { name: /^Flag for cleaning…/ }).first().click();
+    await magSection.getByRole('button', { name: /^Flag for cleaning…/ }).first().click();
     await magSection.locator('select').nth(0).selectOption({ label: 'Sand' });
     await magSection.locator('select').nth(1).selectOption({ label: 'Dust' });
     await clickSave(page);

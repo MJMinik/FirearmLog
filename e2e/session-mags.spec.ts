@@ -390,13 +390,21 @@ test.describe('Per-session magazine tracking', () => {
     // there is no accessible way to scope it to "DR9-1's" specifically
     // (mirrors match-mags.spec.ts), which is why this test only ever picks
     // one mag.
-    // 30 Nov 2026: the dropdown no longer opens by itself; "Add condition"
+    // 30 Nov 2026: the dropdown no longer opens by itself; "Flag for cleaning"
     // opens it for that one mag.
     await expect(magSection.locator('select')).toHaveCount(0);
-    const add = magSection.getByRole('button', { name: /^Add condition for DR9-1 with / });
-    await expect(add).toHaveText('Add condition');
+    const add = magSection.getByRole('button', { name: /^Flag for cleaning… DR9-1 with / });
+    await expect(add).toHaveText('Flag for cleaning…');
     await add.click();
     await expect(magSection.locator('select')).toBeFocused();
+    // Visual review M15: any tag puts the mag on the needs-cleaning list, so the
+    // control says so. The stored values did not change; only the words.
+    await expect(magSection.locator('label.field', { hasText: 'Why it needs cleaning' })).toBeVisible();
+    await expect(magSection.locator('select option')).toHaveText(
+      ['Not flagged', 'Sand', 'Mud', 'Rain', 'Water', 'Snow', 'Dust', 'Dropped', 'Gave trouble']);
+    expect(await magSection.locator('select option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value)))
+      .toEqual(['', 'sand', 'mud', 'rain', 'water', 'snow', 'dust', 'dropped', 'issue']);
+    await expect(magSection.locator('select')).toHaveAccessibleName(/^Why it needs cleaning, DR9-1 with /);
     await magSection.locator('select').selectOption({ label: 'Mud' });
 
     await page.locator('.navbar-action').click();
@@ -408,7 +416,7 @@ test.describe('Per-session magazine tracking', () => {
     await openGunsSection(page);
     await magSection.locator('.checklist-disclosure').click();
     await expect(magSection.locator('select')).toHaveValue('mud');
-    await expect(magSection.getByRole('button', { name: /Add condition/ })).toHaveCount(0);
+    await expect(magSection.getByRole('button', { name: /^Flag for cleaning…/ })).toHaveCount(0);
     await page.getByRole('button', { name: '‹ Cancel' }).click();
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
@@ -431,14 +439,14 @@ test.describe('Per-session magazine tracking', () => {
     await startSessionWithGun(page, '25');
 
     // Live fire: pick two mags. No dropdown opens by itself (30 Nov 2026);
-    // each mag offers its own "Add condition", and one tap opens one dropdown.
+    // each mag offers its own "Flag for cleaning", and one tap opens one dropdown.
     await page.locator('.session-mags .checklist-disclosure').click();
     await pickMags(page, ALL_MAGS, ['DR9-1', 'DR9-2']);
     await expect(page.locator('.session-mags select')).toHaveCount(0);
-    await expect(page.locator('.session-mags').getByRole('button', { name: /^Add condition for / })).toHaveCount(2);
-    await page.locator('.session-mags').getByRole('button', { name: /^Add condition for DR9-2 with / }).click();
+    await expect(page.locator('.session-mags').getByRole('button', { name: /^Flag for cleaning…/ })).toHaveCount(2);
+    await page.locator('.session-mags').getByRole('button', { name: /^Flag for cleaning… DR9-2 with / }).click();
     await expect(page.locator('.session-mags select')).toHaveCount(1);
-    await expect(page.locator('.session-mags').getByRole('button', { name: /^Add condition for DR9-1 with / })).toBeVisible();
+    await expect(page.locator('.session-mags').getByRole('button', { name: /^Flag for cleaning… DR9-1 with / })).toBeVisible();
 
     // Dry fire: the whole Magazines disclosure disappears (existing rule),
     // so there is no Condition select to offer either.
@@ -446,4 +454,22 @@ test.describe('Per-session magazine tracking', () => {
     await expect(page.locator('.session-mags')).toHaveCount(0);
     await expect(page.locator('.session-mags select')).toHaveCount(0);
   });
+});
+
+// Visual review M15: the tag whose stored value is 'issue' reads "Gave trouble" everywhere it is shown.
+test('a "Gave trouble" flag is stored as issue, and Home shows it as Gave trouble', async ({ page }) => {
+  await seedDemo(page);
+  await startSessionWithGun(page, '50');
+  const magSection = page.locator('.session-mags');
+  await magSection.locator('.checklist-disclosure').click();
+  await pickMags(page, ALL_MAGS, ['DR9-1']);
+  await magSection.getByRole('button', { name: /^Flag for cleaning… DR9-1 with / }).click();
+  await magSection.locator('select').selectOption({ label: 'Gave trouble' });
+  await expect(magSection.locator('select')).toHaveValue('issue');
+  await page.locator('.navbar-action').click();
+  await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
+  await gotoTab(page, 'Home');
+  const row = page.locator('.alert-row', { hasText: 'DR9-1: needs cleaning' });
+  await expect(row).toContainText('Gave trouble — Session');
+  await expect(row).not.toContainText('Issue');
 });

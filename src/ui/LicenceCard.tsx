@@ -2,7 +2,7 @@
 // Three states: Free (count under ten), Licensed, and Trial over (count at ten
 // or more, no valid license). A saved license that does not verify is treated
 // as no license and says so; it is never deleted without the shooter asking.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { removeLicence } from '../lib/licenceState.ts';
 import type { LicencePayload } from '../lib/licence.ts';
 import { formatDayKey } from '../lib/dates.ts';
@@ -23,10 +23,29 @@ export function LicenceCard() {
   const [removing, setRemoving] = useState(false);
   const [problem, setProblem] = useState('');
 
+  // After a license is added or removed on THIS card, the button that was
+  // pressed leaves the page, so focus would fall to the top of the document and
+  // nothing would say what happened. A hidden status (empty until then) says it,
+  // and focus moves to the status block. Nothing here reacts to a license
+  // that changed some other way (a backup load, the wall sheet), so focus is
+  // never pulled out from a sheet that is open over the page.
+  const statusRef = useRef<HTMLDivElement>(null);
+  const [outcome, setOutcome] = useState('');
+  const clearTimer = useRef<number | undefined>(undefined);
+  function announce(text: string) {
+    window.clearTimeout(clearTimer.current);
+    setOutcome(text);
+    statusRef.current?.focus();
+    // Cleared again so the same words are read the next time too.
+    clearTimer.current = window.setTimeout(() => setOutcome(''), 4000);
+  }
+  useEffect(() => () => window.clearTimeout(clearTimer.current), []);
+
   async function reallyRemove() {
     setRemoving(false);
     setProblem('');
-    if (!(await removeLicence())) setProblem('That could not be removed. Your license is unchanged. Try again.');
+    if (await removeLicence()) announce('License removed.');
+    else setProblem('That could not be removed. Your license is unchanged. Try again.');
   }
 
   const used = Math.min(trial.count, FREE_LIVE_FIRE_SESSIONS);
@@ -35,25 +54,31 @@ export function LicenceCard() {
   return (
     <div className="card" data-testid="licence-card">
       <h2>Your license</h2>
-      {trial.failed ? (
-        <p className="report-note" role="status" data-testid="licence-unreadable">
-          Your sessions could not be read, so the count is not shown.
-        </p>
-      ) : !trial.ready ? (
-        <p className="report-note">Checking…</p>
-      ) : trial.licence.state === 'valid' ? (
-        <>
+      <p className="sr-only" role="status" data-testid="licence-outcome">{outcome}</p>
+      <div ref={statusRef} tabIndex={-1} className="licence-status">
+        {trial.failed ? (
+          <p className="report-note" data-testid="licence-unreadable">
+            Your sessions could not be read, so the count is not shown.
+          </p>
+        ) : !trial.ready ? (
+          <p className="report-note">Checking…</p>
+        ) : trial.licence.state === 'valid' ? (
           <p className="report-note" data-testid="licence-line" style={{ marginBottom: 10 }}>
             {licenceCardLine(trial.licence.payload)}
           </p>
+        ) : (
+          <p className="report-note" data-testid="licence-count" style={{ marginBottom: 6 }}>
+            {used} of {FREE_LIVE_FIRE_SESSIONS} live-fire sessions used.
+          </p>
+        )}
+      </div>
+      {trial.failed || !trial.ready ? null : trial.licence.state === 'valid' ? (
+        <>
           <button className="button secondary" onClick={() => setRemoving(true)}>Remove license…</button>
           {problem && <p className="report-note" role="alert" style={{ marginTop: 8 }}>{problem}</p>}
         </>
       ) : (
         <>
-          <p className="report-note" data-testid="licence-count" style={{ marginBottom: 6 }}>
-            {used} of {FREE_LIVE_FIRE_SESSIONS} live-fire sessions used.
-          </p>
           <p className="report-note" style={{ marginBottom: 10 }}>
             {over
               ? `You have used all ${FREE_LIVE_FIRE_SESSIONS} free live-fire sessions. `
@@ -71,7 +96,7 @@ export function LicenceCard() {
               {problem && <p className="report-note" role="alert" style={{ marginBottom: 8 }}>{problem}</p>}
             </>
           )}
-          <LicencePaste idPrefix="card" />
+          <LicencePaste idPrefix="card" onAdded={() => announce('License added.')} />
           {/* The buy link is for the trial-over state only (spec §5.5). */}
           {over && (
             <>

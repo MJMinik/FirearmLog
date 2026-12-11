@@ -10,6 +10,7 @@ import { activeMalfunctions, trashedIdSet } from '../lib/softDelete.ts';
 import { formatDayKey } from '../lib/dates.ts';
 import { ammoLabel } from './AmmoScreens.tsx';
 import { Sheet } from './Sheet.tsx';
+import { SearchInput } from './ListSearch.tsx';
 import { InfoTip } from './InfoTip.tsx';
 import {
   emptyMalfFilter, malfFilterCount, filterMalfunctions, distinctTypes, type MalfFilter
@@ -139,8 +140,8 @@ export function MalfunctionsScreen({ refreshKey, onBack, openSession, openMatch 
       {sheetOpen && (
         <Sheet title="Search & Filter" onClose={() => setSheetOpen(false)}>
           <label className="field">Search the malfunction's words — type, how you cleared it, notes
-            <input type="search" value={filter.query} placeholder="Type to search" enterKeyHint="search"
-              onChange={(e) => setField('query', e.target.value)} />
+            <SearchInput value={filter.query} onChange={(v) => setField('query', v)} placeholder="Type to search"
+              ariaLabel="Search the malfunction&apos;s words — type, how you cleared it, notes" />
           </label>
           <div className="field-row">
             <label className="field small">From

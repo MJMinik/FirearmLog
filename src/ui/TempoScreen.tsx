@@ -152,15 +152,24 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
     ? 'Type a peak of 120.00 seconds or less to see the times.'
     : 'Type a peak of 1.00 seconds or more to see the times.';
 
+  // One message per problem. An invalid peak is explained once, on the peak
+  // field; the line beside Start then only points back at it, so the Draw field
+  // is never described by text about the peak.
+  // The draw's own problem is told under the Draw field, where the fix is made.
+  // The console only points there, so there is one message per problem.
+  let drawProblem: string | null = null;
   let summary: string;
   if (chosen === null) {
-    summary = peakProblem;
+    summary = 'Fix the peak time above to see the pace.';
   } else if (draw === null || draw <= 0) {
-    summary = 'Set a draw time to hear the pace.';
+    drawProblem = 'Set a draw time to hear the pace.';
+    summary = 'Fix the draw time below to see the pace.';
   } else if (draw >= chosen.perStringSec) {
-    summary = 'That draw is as long as the whole string at this class. Set a shorter draw or pick a slower class.';
+    drawProblem = 'That draw is as long as the whole string at this class. Set a shorter draw or pick a slower class.';
+    summary = 'Fix the draw time below to see the pace.';
   } else if (!canStart) {
-    summary = 'That draw leaves under a tenth of a second between the other four beats. Set a shorter draw or pick a slower class.';
+    drawProblem = 'That draw leaves under a tenth of a second between the other four beats. Set a shorter draw or pick a slower class.';
+    summary = 'Fix the draw time below to see the pace.';
   } else {
     // The gap is a quarter of (string - draw), so it often runs past two
     // decimals (0.485). Cut to hundredths it no longer adds up to the last
@@ -271,7 +280,7 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
             )}
             {editing && (
               <>
-                <label className="field">Your peak time (seconds)
+                <label className={`field${typedPeakUsable ? '' : ' invalid'}`}>Your peak time (seconds)
                   <input ref={peakInputRef} type="number" inputMode="decimal" step="0.01" min="1" max="120"
                     value={peakText} disabled={running}
                     aria-describedby="tempo-peak-line"
@@ -279,7 +288,7 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
                     onChange={(e) => setPeakText(e.target.value)} />
                 </label>
                 <div className="tempo-peak-edited">
-                  <p className="tempo-peak" id="tempo-peak-line" role="status">
+                  <p className={`tempo-peak${typedPeakUsable ? '' : ' field-error'}`} id="tempo-peak-line" role="status">
                     {typedPeakUsable && typedPeak !== null
                       ? <>Peak time <strong>{fmt(typedPeak)} s</strong> <span className="tempo-own">your figure, not SCSA&apos;s</span></>
                       : peakProblem}
@@ -292,6 +301,10 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
           </div>
 
           <div className="card">
+            {/* Wraps instead of clipping at large text sizes; if the four columns
+                still cannot fit, the wrapper scrolls on its own and takes the
+                keyboard focus, so no cell is ever out of reach. */}
+            <div className="tempo-table-wrap" role="region" aria-label="Class times" tabIndex={0}>
             <table className="tempo-table">
               <caption>{caption}</caption>
               <thead>
@@ -337,6 +350,7 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
                 </tbody>
               )}
             </table>
+            </div>
             <p className="report-note">
               Stage is the total for the strings that count: your best 4 of 5 (best 3 of 4 on Outer Limits). Per string is the average each of those strings needs. Both are cut to hundredths, never rounded up.
             </p>
@@ -345,18 +359,6 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
                 Outer Limits has a move from one box to the other in the middle of the string. The beats stay evenly spaced, so the move has to fit inside one gap.
               </p>
             )}
-          </div>
-
-          <div className="card">
-            <label className="field">Draw (seconds)
-              <input type="number" inputMode="decimal" step="0.01" min="0"
-                value={drawText} disabled={running}
-                aria-describedby={drawNote ? 'tempo-draw-note tempo-summary' : 'tempo-summary'}
-                aria-invalid={chosen !== null && !canStart ? true : undefined}
-                onChange={(e) => { setDrawText(e.target.value); setDrawTyped(true); }} />
-            </label>
-            {drawNote && <p className="report-note tempo-draw-note" id="tempo-draw-note">{drawNote}</p>}
-            <p className={`tempo-summary${canStart ? '' : ' blocked'}`} id="tempo-summary" role="status">{summary}</p>
           </div>
 
           <div className="card tempo-console">
@@ -373,11 +375,12 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
                 ? <span className="tempo-count">{digit}</span>
                 : <span className={`tempo-dot${flash ? ` ${flash}` : ''}`} />}
             </div>
+            <p className={`tempo-summary${canStart ? '' : ' blocked'}`} id="tempo-summary" role="status">{summary}</p>
             {/* One button for both, so keyboard focus stays put when Start
                 becomes Stop. Blocked Start stays focusable and says why. */}
             <button type="button" className={`button tempo-go${running ? ' stop' : ''}`}
               aria-disabled={!running && !canStart ? true : undefined}
-              aria-describedby={!running && !canStart ? 'tempo-summary' : undefined}
+              aria-describedby={!running && !canStart ? (drawProblem !== null ? 'tempo-summary tempo-draw-error' : 'tempo-summary') : undefined}
               onClick={running ? stop : start}>
               {running ? 'Stop' : 'Start'}
             </button>
@@ -392,11 +395,25 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
               </button>
             </div>
             <p className="report-note tempo-repeat-note">Plays the string again after a 4-second pause, until you tap Stop.</p>
+            <p className="report-note tempo-silent-note">On an iPhone, silent mode mutes these tones. The dot keeps time either way.</p>
             <p className="tempo-status">{status}</p>
             {/* Spoken states only. "Running" is left out on purpose: it would
                 be read aloud over the start tone and the first beat. */}
             <p className="sr-only tempo-live" role="status" aria-live="polite">{status === 'Running' ? '' : status}</p>
           </div>
+          <div className="card">
+            <label className={`field${drawProblem !== null ? ' invalid' : ''}`}>Draw (seconds)
+              <input type="number" inputMode="decimal" step="0.01" min="0"
+                value={drawText} disabled={running}
+                aria-describedby={[drawProblem !== null ? 'tempo-draw-error' : null, drawNote ? 'tempo-draw-note' : null]
+                  .filter(Boolean).join(' ') || undefined}
+                aria-invalid={drawProblem !== null ? true : undefined}
+                onChange={(e) => { setDrawText(e.target.value); setDrawTyped(true); }} />
+              {drawProblem !== null && <p id="tempo-draw-error" className="field-error">{drawProblem}</p>}
+            </label>
+            {drawNote && <p className="report-note tempo-draw-note" id="tempo-draw-note">{drawNote}</p>}
+          </div>
+
         </>
       )}
     </div>

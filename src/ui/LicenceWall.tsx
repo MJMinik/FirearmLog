@@ -72,7 +72,7 @@ export function LicenceWall({ count, rounds, onClose }: {
       </p>
       <p className="report-note" style={{ marginBottom: 10 }}>
         The first {FREE_LIVE_FIRE_SESSIONS} live-fire sessions are free. Logging more Live practice
-        or Class sessions takes a license. You can still log today as Dry fire or as a match.
+        or Class sessions takes a license.
       </p>
       <p className="report-note" style={{ marginBottom: 6 }}>Free with or without a license:</p>
       <ul className="report-note" style={{ margin: '0 0 12px', paddingLeft: 20 }}>

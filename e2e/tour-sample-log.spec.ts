@@ -64,11 +64,11 @@ test.describe('Tour & Setup sample-log bar', () => {
 // Findability memo, decision 60 (4) & (3), 10 Sep 2026: the six Full Tour
 // gaps closed with new sentences, and the "Where do I find…" static index.
 
-/** Click Next through the open Full Tour sheet until its h3 title matches
+/** Click Next through the open Full Tour sheet until its h2 title matches
  *  `title`, and return the sheet's body paragraph text. Fails loudly (via
  *  toPass' timeout) rather than looping forever if the title never appears. */
 async function tourStepBody(page: Page, title: string): Promise<string> {
-  const heading = page.getByRole('heading', { level: 3, name: title, exact: true });
+  const heading = page.getByRole('heading', { level: 2, name: title, exact: true });
   for (let i = 0; i < 25 && !(await heading.count()); i++) {
     await page.getByRole('button', { name: 'Next ›' }).click();
   }

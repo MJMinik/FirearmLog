@@ -28,6 +28,7 @@ import {
 } from '../lib/magPartsForm.ts';
 import { ConfirmSheet, DiscardChangesSheet } from './Sheet.tsx';
 import { FormProblem } from './FormProblem.tsx';
+import { Reveal } from './Reveal.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
 import { NotFound } from './NotFound.tsx';
 import { LoadingBody, ScreenError, syncTitleToHeading } from './ScreenState.tsx';
@@ -46,8 +47,10 @@ const COUNT_CHOICES: { key: CountChoice; label: string }[] = [
   { key: 'unknown', label: "I don't know" },
 ];
 
-export function MagazinePartsForm({ magId, entryId, part: presetPart, onSaved, onCancel, onDirtyChange, onSaverChange }: {
+export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, onSaved, onCancel, onDirtyChange, onSaverChange }: {
   magId?: string; entryId?: string; part?: string;
+  /** Opened from one magazine's own page: the other magazines wait behind a disclosure. */
+  fromPage?: boolean;
   onSaved: () => void; onCancel: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   onSaverChange?: (fn: (() => Promise<boolean>) | null) => void;
@@ -257,11 +260,40 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, onSaved, o
     setSelected((prev) => (ids.every((id) => prev.includes(id))
       ? prev.filter((x) => !ids.includes(x)) : [...prev, ...ids.filter((id) => !prev.includes(id))]));
 
-  const groups = groupMagazinesByFirstGun(mags, firearms);
+  // Folded: the magazine this form was opened from stays on its own row and the
+  // rest wait behind the disclosure. Only when it was opened from that magazine's
+  // page (and is not editing); anywhere else the full list shows, as before.
+  const folded = fromPage === true && !editing && magId !== undefined && mags.some((m) => m.id === magId);
+  const groups = groupMagazinesByFirstGun(folded ? mags.filter((m) => m.id !== magId) : mags, firearms);
+  const otherPicked = selected.filter((id) => id !== magId).length;
   const sameLabels = sameChangeLabels(mags, selected, part, otherName, date, entryId);
   const partWord = part === '' ? '' : (part === 'other' ? (otherName.trim() || 'part') : MAG_PART_LABELS[part].toLowerCase());
   const showLogHint = countChoice === 'log'
     && selectedMags.some((m) => beforeFirstLoggedRound(date, m.id, sessions, matches));
+  // Every group of magazines with its All button.
+  const groupList = groups.map((g) => {
+    const ids = g.mags.map((m) => m.id);
+    const all = ids.length > 0 && ids.every((id) => selected.includes(id));
+    return (
+      <div key={g.key || 'none'}>
+        <div className="row" style={{ marginTop: 8 }}>
+          <span className="label"><strong>{g.name}</strong></span>
+          <button className="button secondary" style={{ width: 'auto', padding: '6px 16px' }}
+            aria-pressed={all} aria-label={`All ${g.name}`} onClick={() => toggleGroup(ids)}>All</button>
+        </div>
+        {g.mags.map((m) => {
+          const on = selected.includes(m.id);
+          return (
+            <div className="row" key={m.id}>
+              <button className={`gun-toggle ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggleMag(m.id)}>
+                {m.label}{m.active ? '' : ' (retired)'}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    );
+            });
   const lockedMag = editing ? mags.find((m) => m.id === magId) : undefined;
 
   return (
@@ -289,13 +321,15 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, onSaved, o
           </>
         ) : (
           <>
-            <h2>Part</h2>
-            <div className="seg wrap" role="group" aria-label="Part replaced">
-              {MAG_PART_CHOICES.map((p) => (
-                <button key={p} className={part === p ? 'on' : ''} aria-pressed={part === p}
-                  onClick={() => setPart(p)}>{MAG_PART_LABELS[p]}</button>
-              ))}
-            </div>
+            {/* A short list of mutually exclusive choices, the way the older forms
+                (Work type, Bullet type, Repeat) present one: a labelled picker. Five
+                buttons wrapped into an uneven 2-2-1 grid. */}
+            <label className="field">Part replaced
+              <select aria-label="Part replaced" value={part} onChange={(e) => setPart(e.target.value as MagPartName | '')}>
+                <option value="">Choose a part</option>
+                {MAG_PART_CHOICES.map((p) => <option key={p} value={p}>{MAG_PART_LABELS[p]}</option>)}
+              </select>
+            </label>
             {part === 'other' && (
               <label className="field">Part name
                 <input value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="Such as lock plate"
@@ -304,29 +338,26 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, onSaved, o
             )}
             <h2>Magazines</h2>
             {mags.length === 0 && <p className="report-note">No magazines yet. Add one from the Magazines screen first.</p>}
-            {groups.map((g) => {
-              const ids = g.mags.map((m) => m.id);
-              const all = ids.length > 0 && ids.every((id) => selected.includes(id));
-              return (
-                <div key={g.key || 'none'}>
-                  <div className="row" style={{ marginTop: 8 }}>
-                    <span className="label"><strong>{g.name}</strong></span>
-                    <button className="button secondary" style={{ width: 'auto', padding: '6px 16px' }}
-                      aria-pressed={all} aria-label={`All ${g.name}`} onClick={() => toggleGroup(ids)}>All</button>
-                  </div>
-                  {g.mags.map((m) => {
-                    const on = selected.includes(m.id);
-                    return (
-                      <div className="row" key={m.id}>
-                        <button className={`gun-toggle ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggleMag(m.id)}>
-                          {m.label}{m.active ? '' : ' (retired)'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
+            {folded && (
+              <>
+                {mags.filter((m) => m.id === magId).map((m) => {
+                  const on = selected.includes(m.id);
+                  return (
+                    <div className="row" key={m.id}>
+                      <button className={`gun-toggle ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggleMag(m.id)}>
+                        {m.label}{m.active ? '' : ' (retired)'}
+                      </button>
+                    </div>
+                  );
+                })}
+                {otherPicked > 0 && (
+                  <p className="report-note" role="status">
+                    {otherPicked} other {otherPicked === 1 ? 'magazine is' : 'magazines are'} ticked.
+                  </p>
+                )}
+              </>
+            )}
+            {folded ? <Reveal label="Also replaced on other magazines">{groupList}</Reveal> : groupList}
           </>
         )}
       </div>

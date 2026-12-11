@@ -5,7 +5,17 @@
 // MoreScreen, TabBar, and HelpScreen), but the input itself, its accessible
 // wrapper, and the live result-count announcement are one piece so all three
 // read and behave identically.
+import { useRef } from 'react';
 import { ListSearch } from './ListSearch.tsx';
+
+/** The first result row currently on screen: every Find result carries
+ *  data-find-id, and sits beside the box inside the same nav or screen. */
+function firstResult(from: HTMLElement | null): HTMLElement | null {
+  const scope = from?.closest('nav, .screen') ?? null;
+  if (!scope) return null;
+  const rows = Array.from(scope.querySelectorAll<HTMLElement>('[data-find-id]'));
+  return rows.find((r) => r.getClientRects().length > 0) ?? null;
+}
 
 export function FindBox({ query, onChange, resultCount, inputRef, label = 'Find a screen', visibleCount = false }: {
   query: string;
@@ -30,10 +40,26 @@ export function FindBox({ query, onChange, resultCount, inputRef, label = 'Find 
   const text = query.trim()
     ? `${resultCount} screen${resultCount === 1 ? '' : 's'} found${visibleCount ? ' · Esc to clear' : ''}`
     : '';
+  const rootRef = useRef<HTMLDivElement>(null);
   return (
-    <div role="search" aria-label={label} className="find-box">
+    <div role="search" aria-label={label} className="find-box" ref={rootRef}>
       <ListSearch value={query} onChange={onChange} placeholder="Find a screen…" inputRef={inputRef}
-        onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); onChange(''); } }} />
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && query) { e.preventDefault(); onChange(''); return; }
+          // Enter opens the first result, the same as tapping it; ArrowDown
+          // moves into the results. With no results, neither does anything.
+          // Not while an input method is still composing a word (that Enter
+          // confirms the word), and not when the list on screen was built for
+          // an older query than the box now holds.
+          if (e.nativeEvent.isComposing) return;
+          if ((e.key === 'Enter' || e.key === 'ArrowDown') && query.trim()) {
+            if (e.currentTarget.value !== query || resultCount === 0) return;
+            const first = firstResult(rootRef.current);
+            if (!first) return;
+            e.preventDefault();
+            if (e.key === 'Enter') first.click(); else first.focus();
+          }
+        }} />
       {/* Spec: "announces N screens found (singular '1 screen found') as the
           query changes"; silent while the box is empty, since there's
           nothing to announce yet. */}

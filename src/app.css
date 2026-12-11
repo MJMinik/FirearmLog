@@ -262,15 +262,22 @@ input, select, textarea, button { font-size: max(16px, 1rem); font-family: inher
   top: 0;
   z-index: 30;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 8px 12px;
   padding: 8px 14px;
   padding-top: max(8px, env(safe-area-inset-top));
+  /* Large text must not let the bar swallow the screen: past about 40% of the
+     viewport height the TEXT scrolls inside itself; the button never does. */
   background: var(--accent);
   color: var(--on-accent);
   font-size: var(--fs-subhead);
   line-height: 1.3;
+}
+.sample-banner-text {
+  flex: 1 1 14em; min-width: 0;
+  max-height: max(2.7em, calc(40dvh - 130px)); overflow-y: auto;
 }
 .sample-banner button {
   flex-shrink: 0;
@@ -370,6 +377,8 @@ input, select, textarea, button { font-size: max(16px, 1rem); font-family: inher
 .stat { background: var(--bg-card); border-radius: 12px; padding: 14px 16px; }
 .stat .num { font-size: var(--fs-stat); font-weight: 700; }
 .stat .cap { font-size: var(--fs-footnote); color: var(--text-dim); margin-top: 2px; }
+/* A date or a short phrase in a tile (the magazine page's Last cleaned): smaller than a number, and free to wrap. */
+.stat .num.stat-date { font-size: var(--fs-title3); overflow-wrap: anywhere; }
 
 /* Riders under a stat number -- "+42 dry  +9 matches" beneath the session count.
    They get their OWN row rather than sitting inside .num's line box. Two faults
@@ -615,6 +624,24 @@ select.category-pick {
   background: var(--bg); color: var(--text); padding: 10px 12px;
 }
 .field textarea { min-height: 80px; }
+/* Placeholder text was the browser's own grey (4.13:1 on the field in light
+   mode). The dim text token is 4.69:1 or better on every field background. */
+::placeholder { color: var(--text-dim); opacity: 1; }
+/* The app's own clear button for search boxes (ListSearch). The browser's
+   built-in one is about 10 px wide and off-brand, so it is hidden. */
+.search-wrap { display: block; position: relative; }
+.search-wrap input[type="search"] { padding-right: 44px; }
+.search-wrap input[type="search"]::-webkit-search-cancel-button,
+.search-wrap input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.search-wrap .search-clear {
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%); left: auto;
+  width: 44px; height: 44px; min-height: 0; padding: 0; flex: none; text-align: center;
+  display: flex; align-items: center; justify-content: center; gap: 0; border-radius: 0;
+  background: none; border: none; color: var(--accent-ink); cursor: pointer;
+}
+/* The sidebar's own row-button rule (.tabbar button) is more specific than a
+   bare class; this one is named for the case so no ancestor rule restyles it. */
+.tabbar .search-wrap .search-clear { width: 44px; padding: 0; justify-content: center; min-height: 0; }
 /* Native date inputs (Safari desktop + iOS) default to a centered value and an
    intrinsic min-width wider than the text fields, so a Date row looked off and
    over-wide. Normalize them to line up with the inputs above and below. */
@@ -628,7 +655,7 @@ select.category-pick {
   .field input[type="date"] { -webkit-appearance: none; appearance: none; }
 }
 .field.small { flex: 1; }
-.field-optional { color: var(--text-dim); font-weight: 400; opacity: 0.75; }
+.field-optional { color: var(--text-dim); font-weight: 400; }
 .link-btn { background: none; border: 0; padding: 0 4px; color: var(--accent-ink); font: inherit; text-decoration: underline; cursor: pointer;
   /* audit F2: a real tap target, not a 25px sliver, even though it reads as a link */
   display: inline-flex; align-items: center; min-height: var(--touch-min); }
@@ -644,7 +671,7 @@ select.category-pick {
 }
 .field-error { color: var(--danger-text); font-size: var(--fs-footnote); margin-top: 4px; }
 /* (required) label suffix — muted so it doesn't compete with the label text */
-.field-required-marker { color: var(--text-dim); font-weight: 400; opacity: 0.75; white-space: nowrap; }
+.field-required-marker { color: var(--text-dim); font-weight: 400; white-space: nowrap; }
 
 .seg { display: flex; background: var(--bg); border-radius: 10px; padding: 3px; margin-bottom: 12px; }
 .seg button {
@@ -877,8 +904,11 @@ h2.disclosure-h2 { margin: 0; font-size: inherit; font-weight: inherit; }
 }
 .sheet {
   background: var(--bg-card); width: 100%; max-width: 720px;
-  border-radius: 16px 16px 0 0; max-height: 90dvh; overflow: auto;
-  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  border-radius: 16px 16px 0 0; max-height: 90dvh;
+  /* Laid out as title bar / scrolling body / optional footer. The bars are not
+     pinned over the scroller, they sit beside it, so nothing can scroll under
+     them and a focused control can never be hidden by one. */
+  display: flex; flex-direction: column; overflow: hidden;
   animation: sheet-rise 0.52s cubic-bezier(0.32, 0.72, 0, 1);
 }
 /* Fade the DIM via background-color (not the element's opacity): opacity-animating a
@@ -888,8 +918,31 @@ h2.disclosure-h2 { margin: 0; font-size: inherit; font-weight: inherit; }
    sheet still rises + fades on its own (it doesn't span the top, so it's safe). */
 @keyframes sheet-fade { from { background-color: rgba(0, 0, 0, 0); } }
 @keyframes sheet-rise { from { transform: translateY(56px); opacity: 0; } }
-.sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.sheet-head h3 { font-size: var(--fs-body); }
+/* Title bar: always in reach, never part of the scrolling part. */
+.sheet-head {
+  flex: none; display: flex; justify-content: space-between; align-items: center;
+  background: var(--bg-card); padding: 16px 16px 8px;
+}
+.sheet-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+}
+.sheet:has(.sheet-foot) .sheet-body { padding-bottom: 12px; }
+/* An optional action row below the scroller (Pick Drills). */
+.sheet-foot {
+  flex: none; background: var(--bg-card);
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top: 0.5px solid var(--separator);
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+.sheet-foot .button { flex: 1 1 9em; width: auto; margin: 0; padding-left: 10px; padding-right: 10px; min-height: 44px; }
+/* The sheet title looks the same wherever the sheet is opened from. A sheet is
+   a DOM descendant of whatever card opened it, so the generic `.card h2` label
+   style must not reach it: these values are explicit and win the cascade. */
+.sheet-head .sheet-title {
+  font-size: var(--fs-body); font-weight: 700; text-transform: none;
+  letter-spacing: normal; color: var(--text); margin: 0;
+}
 
 /* Full-screen overlay that floats a whole .screen (e.g. the reused DrillForm
    "full editor") above the Pick Drills sheet. Sits above the sheet (z-index 50)
@@ -1455,6 +1508,19 @@ svg text { -webkit-user-select: none; user-select: none; }
   text-transform: none; letter-spacing: normal; /* don't inherit the heading's uppercase */
 }
 
+/* Skip link (desktop only): the first focusable thing on the page. Off screen
+   until it has focus, then a plain button over the menu bar's corner. */
+.skip-link { display: none; }
+@media (min-width: 900px) and (min-height: 500px) {
+  .skip-link {
+    display: block; position: fixed; top: 6px; left: 10px; z-index: 100;
+    transform: translateY(-200%);
+    min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--accent-ink);
+    background: var(--bg-card); color: var(--accent-ink); font-size: var(--fs-body); font-weight: 600; cursor: pointer;
+  }
+  .skip-link:focus { transform: none; }
+}
+
 /* ---------- Desktop menu bar (MENUBAR_SPEC.md, July 2026) ---------- */
 /* Phone: no menu bar, ever (spec §0 — zero phone impact). */
 .menubar { display: none; }
@@ -1592,8 +1658,13 @@ svg text { -webkit-user-select: none; user-select: none; }
 }
 .tempo-table thead th { font-size: var(--fs-footnote); color: var(--text-dim); font-weight: 600; height: auto; padding-bottom: 6px; vertical-align: bottom; }
 .tempo-table th:first-child { text-align: left; padding-left: 0; }
-/* A time never breaks between its number and its unit, even at 320px. */
+/* At the normal text size a time stays on one line, even at 320px. When text
+   is enlarged the cells may wrap instead of running off the card, and if the
+   four columns still cannot fit, the wrapper scrolls inside the card. */
+.tempo-table-wrap { overflow-x: auto; max-width: 100%; }
+.tempo-table-wrap:focus-visible { outline-offset: 2px; }
 .tempo-row td { white-space: nowrap; }
+.tempo-d td[colspan] { white-space: normal; }
 .tempo-table tbody tr:last-child th, .tempo-table tbody tr:last-child td { border-bottom: none; }
 .tempo-row { cursor: pointer; }
 .tempo-row.locked { cursor: default; opacity: 0.6; }
@@ -1629,4 +1700,5 @@ svg text { -webkit-user-select: none; user-select: none; }
 .tempo-go.stop { background: var(--text); color: var(--bg-card); }
 .tempo-console .row { justify-content: flex-start; margin-top: 8px; }
 .tempo-repeat-note { margin-top: 0; text-align: left; }
+.tempo-silent-note { text-align: left; margin-top: 8px; }
 .tempo-status { min-height: 1.5em; margin-top: 10px; font-size: var(--fs-body); font-weight: 600; color: var(--text-dim); }

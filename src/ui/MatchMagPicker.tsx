@@ -263,7 +263,7 @@ export function MatchMagPicker({
                   // moment two mags are picked; same pattern as the
                   // "Rounds through X" input above.
                   <MagConditionField value={tags[m.id] ?? ''}
-                    selectLabel={`Condition for ${m.label}`} addLabel={`Add condition for ${m.label}`}
+                    selectLabel={`Why it needs cleaning, ${m.label}`} addLabel={`Flag for cleaning… ${m.label}`}
                     onChange={(tag) => setTag(m.id, tag)} />
                 )}
               </Fragment>
@@ -286,8 +286,8 @@ export function MatchMagPicker({
                   )}
                 </div>
                 <MagConditionField value={tags[id] ?? ''}
-                  selectLabel={`Condition for ${m?.label ?? 'a deleted magazine'}`}
-                  addLabel={`Add condition for ${m?.label ?? 'a deleted magazine'}`}
+                  selectLabel={`Why it needs cleaning, ${m?.label ?? 'a deleted magazine'}`}
+                  addLabel={`Flag for cleaning… ${m?.label ?? 'a deleted magazine'}`}
                   onChange={(tag) => setTag(id, tag)} />
               </Fragment>
             );

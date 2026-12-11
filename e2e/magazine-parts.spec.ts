@@ -130,8 +130,9 @@ async function bareLog(page: Page, mags: Rec[], opts: { settings?: Rec; extra?: 
 
 const listHeading = (page: Page) => page.locator('h1.large-title', { hasText: /^Magazines/ });
 const main = (page: Page) => page.getByRole('main');
-const partButton = (page: Page, name: string) =>
-  page.getByRole('group', { name: 'Part replaced' }).getByRole('button', { name, exact: true });
+// "Part replaced" is a labelled picker (a short list of exclusive choices, as in the older forms).
+const partPicker = (page: Page) => page.getByLabel('Part replaced', { exact: true });
+const choosePart = (page: Page, label: string) => partPicker(page).selectOption({ label });
 const magToggle = (page: Page, label: string) => page.locator('button.gun-toggle', { hasText: label });
 
 async function openMagazinePage(page: Page, label: string): Promise<void> {
@@ -187,11 +188,17 @@ test.describe('Magazine page and the parts change form', () => {
     await page.getByRole('button', { name: 'Log a parts change' }).click();
     await expect(page.getByRole('heading', { name: 'Log a Parts Change' })).toBeVisible();
     await expect(magToggle(page, 'DR9-3')).toHaveAttribute('aria-pressed', 'true');
+    // The other magazines wait behind a closed disclosure (visual review M14).
+    await expect(magToggle(page, 'DR9-2')).toHaveCount(0);
+    const others = page.getByRole('button', { name: 'Also replaced on other magazines' });
+    await expect(others).toHaveAttribute('aria-expanded', 'false');
+    await others.click();
+    await expect(others).toHaveAttribute('aria-expanded', 'true');
     await expect(magToggle(page, 'DR9-2')).toHaveAttribute('aria-pressed', 'false');
     // No part chosen yet: saving says so and writes nothing.
     await page.getByRole('button', { name: 'Save parts change' }).click();
     await expect(page.getByRole('alert')).toContainText('Pick the part that was replaced.');
-    await partButton(page, 'Spring').click();
+    await choosePart(page, 'Spring');
     await page.getByLabel('Brand').fill('Wolff');
     await page.getByLabel('Spec').fill('Extra power');
     await page.getByRole('group', { name: 'Why it was replaced' }).getByRole('button', { name: 'Changed the setup' }).click();
@@ -215,7 +222,7 @@ test.describe('Magazine page and the parts change form', () => {
     await gotoSection(page, 'Magazines');
     await page.getByRole('button', { name: 'Log a parts change' }).click();
     await expect(page.getByRole('heading', { name: 'Log a Parts Change' })).toBeVisible();
-    await partButton(page, 'Tube').click();
+    await choosePart(page, 'Tube');
     // The All button ticks a whole group; unticking one leaves three.
     await page.getByRole('button', { name: 'All Shadow Systems DR920' }).click();
     for (const l of ['DR9-1', 'DR9-2', 'DR9-3', 'DR9-4']) {
@@ -243,7 +250,7 @@ test.describe('Magazine page and the parts change form', () => {
     ]);
     await gotoSection(page, 'Magazines');
     await page.getByRole('button', { name: 'Log a parts change' }).click();
-    await partButton(page, 'Follower').click();
+    await choosePart(page, 'Follower');
 
     // Grouped under the first gun, "No gun assigned" last, retired ones included and marked.
     const groupNames = await main(page).locator('.card .row strong').allTextContents();
@@ -277,7 +284,7 @@ test.describe('Magazine page and the parts change form', () => {
     await bareLog(page, [magRec({ id: 'm1', label: 'M01', history: [entryRec({ id: 'e1', date: d, source: 'unknown' })] })]);
     await openMagazinePage(page, 'M01');
     await page.getByRole('button', { name: 'Log a parts change' }).click();
-    await partButton(page, 'Spring').click();
+    await choosePart(page, 'Spring');
     await page.getByLabel('Date', { exact: true }).fill(daysAgo(-1));
     await page.getByRole('button', { name: 'Save parts change' }).click();
     await expect(page.getByRole('alert')).toContainText('cannot be in the future');
@@ -297,7 +304,7 @@ test.describe('Magazine page and the parts change form', () => {
     await main(page).locator('.row-tap', { hasText: 'Spring,' }).click();
     await expect(page.getByRole('heading', { name: 'Edit Parts Change' })).toBeVisible();
     // Magazine and part are shown, not choosable.
-    await expect(page.getByRole('group', { name: 'Part replaced' })).toHaveCount(0);
+    await expect(partPicker(page)).toHaveCount(0);
     await expect(page.locator('button.gun-toggle')).toHaveCount(0);
     await page.getByLabel('Brand').fill('Wolff');
     await page.getByRole('button', { name: 'Save changes' }).click();
@@ -347,7 +354,9 @@ test.describe('Recommended, intervals and Home', () => {
     await openMagazinePage(page, 'M01');
     await expect(main(page).getByText('Recommended: 200 rounds on this spring; your interval is 100.')).toBeVisible();
     // The other parts of M01 carry no interval, so no word on them.
-    await expect(main(page).getByText(/Recommended/)).toHaveCount(1);
+    // The word shows on the spring only: once in its sentence and once in its status pill.
+    await expect(main(page).getByText(/Recommended/)).toHaveCount(2);
+    await expect(main(page).locator('.row .badge', { hasText: 'Recommended' })).toHaveCount(1);
 
     await gotoSection(page, 'Magazines');
     const m1 = main(page).locator('.row-tap', { hasText: 'M01' });
@@ -381,8 +390,7 @@ test.describe('Recommended, intervals and Home', () => {
     await page.getByRole('menuitem', { name: 'Log a parts change' }).click();
     await expect(page.getByRole('heading', { name: 'Log a Parts Change' })).toBeVisible();
     // The row names exactly one part, so it is pre-selected, and the magazine is ticked.
-    await expect(partButton(page, 'Spring')).toHaveAttribute('aria-pressed', 'true');
-    await expect(partButton(page, 'Tube')).toHaveAttribute('aria-pressed', 'false');
+    await expect(partPicker(page)).toHaveValue('spring');
     await expect(magToggle(page, 'M01')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -408,7 +416,7 @@ test.describe('Recommended, intervals and Home', () => {
     // Log a NEW replacement (past date, counted from the log), then pass the interval again.
     await openMagazinePage(page, 'M01');
     await page.getByRole('button', { name: 'Log a parts change' }).click();
-    await partButton(page, 'Spring').click();
+    await choosePart(page, 'Spring');
     await page.getByLabel('Date', { exact: true }).fill(daysAgo(2));
     await page.getByRole('button', { name: 'Save parts change' }).click();
     await expect(main(page).getByText('Spring: 50 rounds since replaced')).toBeVisible();
@@ -484,7 +492,7 @@ test.describe('Costs, CSV, Edit and delete', () => {
     await bareLog(page, [magRec({ id: 'm1', label: 'M01', total: 10 })]);
     await openMagazinePage(page, 'M01');
     await page.getByRole('button', { name: 'Log a parts change' }).click();
-    await partButton(page, 'Spring').click();
+    await choosePart(page, 'Spring');
     await page.getByLabel('Cost each (optional)').fill('30');
     await page.getByRole('button', { name: 'Save parts change' }).click();
     await expect(page.getByRole('heading', { name: 'M01', exact: true })).toBeVisible();
@@ -611,7 +619,7 @@ test.describe('Costs, CSV, Edit and delete', () => {
     await expect(page.getByRole('heading', { name: 'FirearmLog', exact: true })).toBeVisible();
     await gotoSection(page, 'Magazines');
     await page.getByRole('button', { name: 'Log a parts change' }).click();
-    await partButton(page, 'Spring').click();
+    await choosePart(page, 'Spring');
     await page.getByRole('button', { name: `All ${GUN}` }).click();
     await page.getByRole('button', { name: 'Use my own count' }).click();
     for (let n = 1; n <= 5; n += 1) await expect(page.getByLabel(`Rounds at replacement, M0${n}`)).toBeVisible();
@@ -650,7 +658,7 @@ test.describe('Cold-review fixes', () => {
     await openMagazinePage(page, 'M01');
     await page.getByRole('button', { name: 'Log a parts change' }).click();
     await expect(page.getByRole('heading', { name: 'Log a Parts Change' })).toBeVisible();
-    await partButton(page, 'Spring').click();
+    await choosePart(page, 'Spring');
     await page.getByRole('button', { name: 'Save parts change' }).dblclick();
     await expect(page.getByRole('heading', { name: 'M01', exact: true })).toBeVisible();
     const history = main(page).locator('.card', { has: page.getByRole('heading', { name: 'History' }) });
@@ -748,5 +756,163 @@ test.describe('Cold-review fixes', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByLabel('Spring interval (rounds)')).toBeVisible();
     await expect(page.getByRole('alert')).toContainText('whole numbers of 1 or more');
+  });
+});
+
+// Visual review M16 (11 Dec 2026): after Dismiss the row that held focus is gone.
+test.describe('Magazine parts: Dismiss keeps focus and says so', () => {
+  test('on the magazine page, focus lands on the Parts heading and "Dismissed" is announced', async ({ page }) => {
+    await bareLog(page, [magRec({ id: 'm1', label: 'M01', total: 300 })], { settings: { magPartIntervals: { tube: 100 } } });
+    await openMagazinePage(page, 'M01');
+    await page.getByRole('button', { name: 'Dismiss for tube' }).click();
+    await expect(page.getByRole('button', { name: 'Dismiss for tube' })).toHaveCount(0);
+    const active = await page.evaluate(() => ({ tag: document.activeElement?.tagName, text: document.activeElement?.textContent }));
+    expect(active.tag).not.toBe('BODY');
+    expect(active).toEqual({ tag: 'H2', text: 'Parts' });
+    await expect(main(page).getByRole('status').filter({ hasText: 'Dismissed' })).toHaveCount(1);
+  });
+
+  test('from the Home row menu, focus does not fall to the page body and "Dismissed" is announced', async ({ page }) => {
+    await bareLog(page,
+      [magRec({ id: 'm1', label: 'M01', total: 100, history: [entryRec({ id: 'e1', date: daysAgo(30), typed: 0 })] })],
+      { settings: { magPartIntervals: { spring: 50 } } });
+    const row = page.locator('.alert-row', { hasText: 'M01: spring' });
+    await row.getByRole('button', { name: 'Options for M01: spring, recommended' }).click();
+    await page.getByRole('menuitem', { name: 'Dismiss' }).click();
+    await expect(row).toHaveCount(0);
+    const tag = await page.evaluate(() => document.activeElement?.tagName);
+    expect(tag).not.toBe('BODY');
+    await expect(main(page).getByRole('status').filter({ hasText: 'Dismissed' })).toHaveCount(1);
+  });
+
+  test('AU-11: a second dismissal on Home is announced again (the message is cleared, then set)', async ({ page }) => {
+    const hist = (id: string, label: string) => magRec({ id, label, total: 100, history: [entryRec({ id: `e-${id}`, date: daysAgo(30), typed: 0 })] });
+    await bareLog(page, [hist('m1', 'M01'), hist('m2', 'M02')], { settings: { magPartIntervals: { spring: 50 } } });
+    await page.evaluate(() => {
+      const w = window as unknown as { __notes: string[] };
+      w.__notes = [];
+      const el = Array.from(document.querySelectorAll('p.sr-only[role=status]')).find((n) => n.closest('main, .screen'))!;
+      new MutationObserver(() => w.__notes.push(el.textContent ?? '')).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    for (const label of ['M01', 'M02']) {
+      const row = page.locator('.alert-row', { hasText: `${label}: spring` });
+      await row.getByRole('button', { name: `Options for ${label}: spring, recommended` }).click();
+      await page.getByRole('menuitem', { name: 'Dismiss' }).click();
+      await expect(row).toHaveCount(0);
+      await expect.poll(async () => (await page.evaluate(() => (window as unknown as { __notes: string[] }).__notes)).filter((t) => t === 'Dismissed').length)
+        .toBe(label === 'M01' ? 1 : 2);
+    }
+    const notes = await page.evaluate(() => (window as unknown as { __notes: string[] }).__notes);
+    // Between the two announcements the text went empty, so it is read again.
+    const first = notes.indexOf('Dismissed');
+    const second = notes.indexOf('Dismissed', first + 1);
+    expect(notes.slice(first, second)).toContain('');
+  });
+});
+
+// Visual review (11 Dec 2026): M12 the magazine page matches the gun page's parts,
+// M13 the part picker, M14 the folded list of other magazines.
+test.describe('Magazine page like the gun page; the parts form picker and folded list', () => {
+  test('AU-04: a retired magazine never shows an OK or Recommended pill, whatever its count', async ({ page }) => {
+    await bareLog(page, [
+      magRec({ id: 'm1', label: 'R01', total: 12000, active: false, history: [entryRec({ id: 'e1', date: daysAgo(30), typed: 0 })] }),
+    ], { settings: { magPartIntervals: { spring: 5000, follower: 50000 } } });
+    await gotoSection(page, 'Magazines');
+    await main(page).locator('.row-tap', { hasText: 'R01' }).first().click();
+    await expect(page.getByRole('heading', { name: /^R01/ })).toBeVisible();
+    await expect(main(page).locator('.row', { hasText: /^Spring:/ })).toBeVisible();
+    // Under and over the interval, a retired magazine is not judged either way.
+    await expect(main(page).locator('.row .badge')).toHaveCount(0);
+  });
+
+  test('M12: stat tiles, a status pill only where an interval is set, and the outline log button', async ({ page }) => {
+    await bareLog(page, [
+      magRec({ id: 'm1', label: 'M01', total: 100, history: [entryRec({ id: 'e1', date: daysAgo(30), typed: 0 })] }),
+    ], { settings: { magPartIntervals: { spring: 50, follower: 5000 } } });
+    await openMagazinePage(page, 'M01');
+    // Tiles, the same component the gun page uses.
+    await expect(main(page).locator('.stat-grid .stat')).toHaveCount(2);
+    await expect(main(page).locator('.stat', { hasText: 'Lifetime rounds' }).locator('.num')).toHaveText('100');
+    await expect(main(page).locator('.stat', { hasText: 'Last cleaned' })).toBeVisible();
+    // Spring is past its interval; follower has one and is under it; tube and base pad have none.
+    const row = (name: RegExp) => main(page).locator('.row', { hasText: name });
+    await expect(row(/^Spring:/).locator('.badge')).toHaveText('Recommended');
+    await expect(row(/^Follower:/).locator('.badge')).toHaveText('OK');
+    await expect(row(/^Tube:/).locator('.badge')).toHaveCount(0);
+    await expect(row(/^Base pad:/).locator('.badge')).toHaveCount(0);
+    // The existing plain wording is untouched.
+    await expect(main(page).getByText('Recommended: 100 rounds on this spring; your interval is 50.')).toBeVisible();
+    // The log button wears the gun page's "+ Log Work" style: outline, white card fill, 44px or more.
+    const style = await page.getByRole('button', { name: 'Log a parts change' }).evaluate((el) => {
+      const c = getComputedStyle(el);
+      return { bg: c.backgroundColor, border: c.borderTopWidth, h: el.getBoundingClientRect().height };
+    });
+    expect(style.border).toBe('1px');
+    expect(style.h).toBeGreaterThanOrEqual(44);
+    const gun = await (async () => {
+      await gotoSection(page, 'Guns');
+      await main(page).locator('.row-tap', { hasText: GUN }).first().click();
+      return page.getByRole('button', { name: '+ Log Work' }).evaluate((el) => {
+        const c = getComputedStyle(el);
+        return { bg: c.backgroundColor, border: c.borderTopWidth };
+      });
+    })();
+    expect(style.bg).toBe(gun.bg);
+    expect(style.border).toBe(gun.border);
+  });
+
+  test('M13: "Part replaced" is a picker of five parts, and it works at 320 wide', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await bareLog(page, [magRec({ id: 'm1', label: 'M01', total: 100 })]);
+    await openMagazinePage(page, 'M01');
+    await page.getByRole('button', { name: 'Log a parts change' }).click();
+    await expect(partPicker(page)).toBeVisible();
+    await expect(partPicker(page).locator('option')).toHaveText(['Choose a part', 'Spring', 'Follower', 'Tube', 'Base pad', 'Other']);
+    const box = (await partPicker(page).boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await choosePart(page, 'Other');
+    await expect(page.getByLabel('Part name')).toBeVisible();
+  });
+
+  test('M14: from a magazine page the others are folded, ticking some inside works as before, and elsewhere the list is open', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // Twenty magazines: long enough that an open list alone is taller than the screen.
+    await bareLog(page, Array.from({ length: 20 }, (_, i) => {
+      const n = String(i + 1).padStart(2, '0');
+      return magRec({ id: `m${i + 1}`, label: `M${n}`, total: 100 });
+    }));
+    await openMagazinePage(page, 'M01');
+    await page.getByRole('button', { name: 'Log a parts change' }).click();
+    const others = page.getByRole('button', { name: 'Also replaced on other magazines' });
+    await expect(others).toHaveAttribute('aria-expanded', 'false');
+    await expect(magToggle(page, 'M01')).toHaveAttribute('aria-pressed', 'true');
+    await expect(magToggle(page, 'M02')).toHaveCount(0);
+    // Date sits close below Part (within one screen height) while folded, and not once the
+    // twenty-magazine list is open: the relation, not a pixel figure.
+    const gap = async () => {
+      const part = (await page.getByLabel('Part replaced', { exact: true }).boundingBox())!;
+      const date = (await page.getByLabel('Date', { exact: true }).boundingBox())!;
+      return date.y - part.y;
+    };
+    expect(await gap(), 'folded: Date within one screen of Part').toBeLessThan(844);
+    await others.click();
+    await expect(others).toHaveAttribute('aria-expanded', 'true');
+    expect(await gap(), 'open: the list pushes Date past one screen').toBeGreaterThan(844);
+    await magToggle(page, 'M03').click();
+    await choosePart(page, 'Spring');
+    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await expect(page.getByRole('heading', { name: 'M01', exact: true })).toBeVisible();
+    const mags = await idbAll<{ label: string; partHistory?: unknown[] }>(page, 'magazines');
+    expect(mags.find((m) => m.label === 'M01')?.partHistory?.length).toBe(1);
+    expect(mags.find((m) => m.label === 'M03')?.partHistory?.length).toBe(1);
+    expect(mags.find((m) => m.label === 'M02')?.partHistory).toBeUndefined();
+
+    // From the Magazines list nothing is folded.
+    await gotoSection(page, 'Magazines');
+    await page.getByRole('button', { name: 'Log a parts change' }).click();
+    await expect(page.getByRole('button', { name: 'Also replaced on other magazines' })).toHaveCount(0);
+    await expect(magToggle(page, 'M02')).toBeVisible();
   });
 });

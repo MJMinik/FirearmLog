@@ -7,7 +7,7 @@
 //
 // The word "Recommended" appears only once a part has done as many rounds as an
 // interval the shooter set himself. It is never "due", never red.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AppSettings, Firearm, Magazine, MalfunctionEntry, Match, Session } from '../lib/types.ts';
 import { getAll, getOne, getSettings } from '../lib/db.ts';
 import { dismissAlertKeys } from '../lib/dismissals.ts';
@@ -54,6 +54,17 @@ export function MagazineDetail({ id, refreshKey, onBack, onEdit, onLogChange, on
   const [error, setError] = useState(false);
   const [bump, setBump] = useState(0);
   const [problem, setProblem] = useState('');
+  // After Dismiss the button that held focus leaves the page. Focus moves to
+  // the Parts heading and a polite status says "Dismissed".
+  const partsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusParts = useRef(false);
+  const [dismissNote, setDismissNote] = useState('');
+  useEffect(() => {
+    if (focusParts.current && partsHeadingRef.current) {
+      partsHeadingRef.current.focus();
+      focusParts.current = false;
+    }
+  });
 
   useEffect(() => {
     let alive = true;
@@ -127,13 +138,20 @@ export function MagazineDetail({ id, refreshKey, onBack, onEdit, onLogChange, on
   async function dismiss(part: MagPartKey) {
     if (!mag) return;
     setProblem('');
+    setDismissNote('');
+    const key = magPartDismissKey(mag.id, part);
+    const token = dismissToken(mag, part);
     try {
-      await dismissAlertKeys({ [magPartDismissKey(mag.id, part)]: dismissToken(mag, part) });
+      await dismissAlertKeys({ [key]: token });
     } catch (e) {
       console.error('Dismiss failed', e);
       setProblem(MSG_SAVE_FAILED);
       return;
     }
+    focusParts.current = true;
+    setDismissNote('Dismissed');
+    // The row leaves at once, as on Home; the reload below confirms it.
+    setDismissals((prev) => ({ ...prev, [key]: token }));
     setBump((n) => n + 1);
   }
 
@@ -195,12 +213,18 @@ export function MagazineDetail({ id, refreshKey, onBack, onEdit, onLogChange, on
       </div>
       <h1 className="large-title">{mag.label}{mag.active ? '' : ' (retired)'}</h1>
       {problem && <p className="form-problem" role="alert">{problem}</p>}
+      <p className="sr-only" role="status">{dismissNote}</p>
 
-      <div className="card">
+      {/* The headline figures as stat tiles, the same component the gun page
+          uses for its lifetime rounds. */}
+      <div className="stat-grid">
+        <div className="stat"><div className="num">{rds(lifetime)}</div><div className="cap">Lifetime rounds</div></div>
+        <div className="stat"><div className="num stat-date">{lastCleaned}</div><div className="cap">Last cleaned</div></div>
+      </div>
+
+      <div className="card" style={{ marginTop: 16 }}>
         {make && <div className="row"><span className="label">Make</span><span className="value">{make}</span></div>}
         <div className="row"><span className="label">Guns</span><span className="value">{gunsText || 'No gun assigned'}</span></div>
-        <div className="row"><span className="label">Lifetime rounds</span><span className="value">{rds(lifetime)}</span></div>
-        <div className="row"><span className="label">Last cleaned</span><span className="value">{lastCleaned}</span></div>
         {needsCleaning && (
           <button className="button secondary" style={{ marginTop: 10 }} onClick={() => void markCleaned()}>Mark cleaned</button>
         )}
@@ -208,22 +232,36 @@ export function MagazineDetail({ id, refreshKey, onBack, onEdit, onLogChange, on
       </div>
 
       <div className="card">
-        <h2>Parts</h2>
-        {statuses.map((s) => (
-          <div key={s.part} style={{ padding: '6px 0' }}>
-            <div>{partLine(s)}</div>
-            {s.showRecommended && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <span className="row-sub" style={{ flex: 1 }}>{recommendedLine(s)}</span>
+        <h2 ref={partsHeadingRef} tabIndex={-1}>Parts</h2>
+        {statuses.map((s) => {
+          // The same status pill the gun page's upkeep rows wear, but only where
+          // the shooter set an interval for the part: no interval, no status.
+          // The pill's words are this screen's own: OK, or the neutral
+          // "Recommended" (never "Due", never red).
+          // A retired magazine is never judged, so it never says OK either; and OK
+          // is only said while the figure is under the interval.
+          const pill = s.interval === null || s.figure === null || !mag.active ? null
+            : s.showRecommended ? { cls: 'info', text: 'Recommended' }
+            : s.figure < s.interval ? { cls: 'ok', text: 'OK' } : null;
+          return (
+            <div className="row" key={s.part} style={{ flexWrap: 'wrap' }}>
+              <span className="label">
+                {partLine(s)}
+                {s.showRecommended && <div className="row-sub">{recommendedLine(s)}</div>}
+              </span>
+              {pill && <span className={`badge ${pill.cls}`}>{pill.text}</span>}
+              {s.showRecommended && (
                 <button className="button secondary" style={{ width: 'auto', padding: '6px 14px', flexShrink: 0 }}
                   aria-label={`Dismiss for ${partNameLower(s.part)}`} onClick={() => void dismiss(s.part)}>
                   Dismiss
                 </button>
-              </div>
-            )}
-          </div>
-        ))}
-        <button className="button" style={{ marginTop: 10 }} onClick={() => onLogChange()}>Log a parts change</button>
+              )}
+            </div>
+          );
+        })}
+        <div style={{ marginTop: 10 }}>
+          <button className="button secondary" onClick={() => onLogChange()}>Log a parts change</button>
+        </div>
       </div>
 
       <div className="card">

@@ -86,3 +86,11 @@ test('every "Where do I find…" row is tappable, routed through goToFindTarget 
   assert.match(src, /onClick=\{\(\) => goToFindTarget\(entry\.go, open, onGoTab\)\}/);
   assert.doesNotMatch(src, /<div className="row">/, 'no row should fall back to plain, untappable text anymore');
 });
+
+// Visual review M20 (11 Dec 2026): the magazine cleaning flag is taught, in the
+// words the control itself uses ("Flag for cleaning", "why it needs cleaning").
+test('Full Tour teaches the magazine cleaning flag in the control\'s own words', () => {
+  assert.match(src, /tap Flag for cleaning under it as you log a session or a match and pick why it needs cleaning/);
+  assert.match(src, /tap Flag for cleaning under it and pick why it needs cleaning/);
+  assert.doesNotMatch(src, /can be tagged so it flags as needing cleaning/, 'the old "tagged" wording is gone');
+});

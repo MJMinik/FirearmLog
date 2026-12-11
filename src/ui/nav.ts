@@ -9,7 +9,7 @@ export type View =
   | { kind: 'magazines' }
   | { kind: 'magazine-form'; id?: string }
   | { kind: 'magazine-detail'; id: string }
-  | { kind: 'magazine-parts-form'; magId?: string; entryId?: string; part?: string }
+  | { kind: 'magazine-parts-form'; magId?: string; entryId?: string; part?: string; fromPage?: boolean }
   | { kind: 'references' }
   | { kind: 'reference-detail'; id: string }
   | { kind: 'maintenance' }

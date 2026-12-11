@@ -28,6 +28,7 @@ import { ScreenError, ScreenLoading } from './ScreenState.tsx';
 import { Icon } from './Icon.tsx';
 import { pickableGuns } from '../lib/gunStatus.ts';
 import { MatchMagPicker } from './MatchMagPicker.tsx';
+import { conditionTagLabel } from '../lib/magConditions.ts';
 import {
   MALF_TYPES, CLEAR_METHODS, mergeOptions, magazinesForFirearm, magsPickedFirst, malfTypeSummary,
   parseRoundCount, malfHasContent, type MalfRow
@@ -337,7 +338,7 @@ export function MatchDetail({ id, onEdit, onBack, onDeleted, refreshKey, open }:
           <div className="row">
             <span className="label">Needs cleaning</span>
             <span className="value">
-              {match.magConditions.map((c) => `${magazines.find((mg) => mg.id === c.magId)?.label ?? '—'} (${c.tag})`).join(', ')}
+              {match.magConditions.map((c) => `${magazines.find((mg) => mg.id === c.magId)?.label ?? '—'} (${conditionTagLabel(c.tag).toLowerCase()})`).join(', ')}
             </span>
           </div>
         )}
