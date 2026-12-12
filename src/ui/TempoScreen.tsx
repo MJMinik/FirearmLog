@@ -10,6 +10,7 @@
 // database, not settings, not localStorage. Division, class, draw, Repeat and
 // a typed peak all live in component state, so leaving the screen forgets
 // them.
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { Match, Session, SkillSet } from '../lib/types.ts';
 import { getAll } from '../lib/db.ts';
@@ -188,13 +189,35 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
   useEffect(() => {
     const el = consoleBtnRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
-    // The margins leave out the strips the sample banner, the pinned bar and the tab bar cover.
-    const io = new IntersectionObserver(
-      ([entry]) => setConsoleBtnInView(entry.isIntersecting),
-      { threshold: 0.5, rootMargin: '-90px 0px -130px 0px' },
-    );
-    io.observe(el);
-    return () => io.disconnect();
+    // The margins leave out the strips the sample banner, the pinned top bar and
+    // the tab bar cover. The top strip is built from the live banner and bar
+    // heights, and rebuilt when the window, the banner or the bar changes size
+    // (the banner can wrap to a second line with no window resize).
+    let io: IntersectionObserver | null = null;
+    let lastTop = -1;
+    const build = () => {
+      const bannerEl = document.querySelector('.sample-banner');
+      const barEl = document.querySelector('.navbar');
+      const banner = bannerEl?.getBoundingClientRect().height ?? 0;
+      const bar = barEl?.getBoundingClientRect().height ?? 0;
+      const top = Math.ceil(banner + bar);
+      if (top === lastTop && io) return;
+      lastTop = top;
+      io?.disconnect();
+      io = new IntersectionObserver(
+        ([entry]) => setConsoleBtnInView(entry.isIntersecting),
+        { threshold: 0.5, rootMargin: `-${top}px 0px -130px 0px` },
+      );
+      io.observe(el);
+    };
+    build();
+    window.addEventListener('resize', build);
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(build);
+    for (const sel of ['.sample-banner', '.navbar']) {
+      const watched = document.querySelector(sel);
+      if (watched) ro?.observe(watched);
+    }
+    return () => { window.removeEventListener('resize', build); ro?.disconnect(); io?.disconnect(); };
   }, [ready]);
   function pinnedTap() {
     const real = consoleBtnRef.current;
@@ -275,10 +298,10 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
 
   return (
     <div className={`screen${ready && !consoleBtnInView ? ' has-startbar' : ''}`}>
-      <div className="navbar">
+      <Navbar title="Tempo">
         <button className="back-btn" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Tempo <InfoTip title="Tempo">A metronome for one Steel Challenge string. Pick the stage, your division and a class, set your draw, then tap Start. You hear a start tone, then five beats: the first at your draw, the last at the time that class needs for one string, the three between spread evenly. It is a pace to hold, not a prediction of your string. Nothing on this screen is saved.</InfoTip></h1>
 
       {ready && (

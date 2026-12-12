@@ -1,6 +1,7 @@
 // Reference (spec §9): built-in manufacturer guides PLUS the user's own.
 // Custom guides live in the database, sync in the .flog file, and appear in
 // the gun link picker right beside the built-ins.
+import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GunCategory, Reference } from '../lib/types.ts';
 import { Icon } from './Icon.tsx';
@@ -45,10 +46,10 @@ export function ReferenceList({ refreshKey, onBack, openDetail, openForm }: {
   const groups: GunCategory[] = ['Pistol', 'Rifle', 'Shotgun'];
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Care Guides">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Care Guides <InfoTip title="Care Guides">Manufacturer care guides. Link one to a gun to set its default maintenance schedule. Don't see your make, or want your own steps and schedule? Tap "+ Create Your Own Guide" and link it to a gun.</InfoTip></h1>
       <p className="report-note" style={{ marginBottom: 12 }}>
         Care guides by manufacturer. Link one to a gun (on the gun's page) and that
@@ -111,14 +112,14 @@ export function ReferenceDetail({ id, onBack, onEdit, onCopy, onDeleted, refresh
     onDeleted();
   }
 
-  if (!entry) return <div className="screen"><div className="navbar"><button className="back-btn" onClick={onBack}>‹ Back</button><span /></div></div>;
+  if (!entry) return <div className="screen"><Navbar title=""><button className="back-btn" onClick={onBack}>‹ Back</button><span /></Navbar></div>;
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={entry.name}>
         <button className="back-btn" onClick={onBack}>‹ Back</button>
         {custom ? <button className="navbar-action" onClick={onEdit}>Edit</button> : <span />}
-      </div>
+      </Navbar>
       <h1 className="large-title">{entry.name}</h1>
 
       <div className="card">
@@ -328,10 +329,10 @@ export function ReferenceForm({ id, copyFrom, onSaved, onCancel, onDirtyChange, 
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={original ? 'Edit Guide' : 'New Guide'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
-      </div>
+      </Navbar>
       {discarding && (
         <DiscardChangesSheet
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}

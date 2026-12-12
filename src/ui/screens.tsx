@@ -1,5 +1,6 @@
 // Tab screens. Home and Log are live against the database; Compete and
 // Progress arrive in M5 and M7 and say so in plain language.
+import { Navbar } from './Navbar.tsx';
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { Ammunition, AppSettings, Classifier, DrillDef, Firearm, Goal, GunCategory, Magazine, MaintenanceEntry, Match, Purchase, Reference, Reminder, Session } from '../lib/types.ts';
 import { goldenGoal } from '../lib/goals.ts';
@@ -1305,10 +1306,10 @@ export function GunsScreen({ refreshKey, onBack, open }: {
     (showFormer || !isFormer(f)) && matchesQuery(q, f.name, f.category, f.caliber));
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Guns">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Guns <InfoTip title="Guns">Your firearms. Tap one for its details, maintenance, and photos; use + to add a gun. Open a gun to retire it or mark it sold — its history stays.</InfoTip></h1>
       <button className="button" onClick={() => open({ kind: 'gun-form' })}>+ Add Gun</button>
       {firearms.length > 8 && <ListSearch value={q} onChange={setQ} placeholder="Search guns" />}

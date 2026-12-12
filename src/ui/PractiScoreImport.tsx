@@ -18,6 +18,7 @@
 // record (decision 2: a multi-gun shooter is two entries and two records).
 // ALL selected entries are verified before ANY is written: a refusal writes
 // nothing, never half.
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppSettings, Firearm, Match } from '../lib/types.ts';
 import { getAll, getSettings, putMany, putOne, putSettings } from '../lib/db.ts';
@@ -743,10 +744,10 @@ export function PractiScoreImport({ onCancel, onSaved }: {
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Import from PractiScore">
         <button className="back-btn" onClick={() => { if (saveGateRef.current) return; onCancel(); }}>‹ Cancel</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Import from PractiScore</h1>
 
       <FormProblem problem={problem} />

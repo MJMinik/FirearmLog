@@ -1,4 +1,5 @@
 // Maintenance: the all-guns overview (More → Maintenance) and the log form.
+import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScreenLoading } from './ScreenState.tsx';
 import type { Firearm, MaintenanceEntry, Reference, Session } from '../lib/types.ts';
@@ -53,10 +54,10 @@ export function MaintenanceOverview({ refreshKey, onBack, openGun, logFor }: {
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Gun Maintenance">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Gun Maintenance <InfoTip title="Gun Maintenance">Cleaning and parts work per gun, against each gun's schedule. Home warns you when something's due. Once a few recent sessions are logged, rounds-based items also show roughly when they'll come due at your pace. Want a custom schedule or care steps? Create a guide in the Care Guides section and link it to the gun.</InfoTip></h1>
       {ownedGuns(firearms).length === 0 && (
         <p className="empty">No guns yet — add a gun on the Guns screen to track its maintenance.</p>
@@ -187,10 +188,10 @@ export function MaintenanceForm({ gunId, id, onSaved, onCancel, onDirtyChange, o
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={`${editing ? 'Edit Work' : 'Log Work'}${gunName ? ` — ${gunName}` : ''}`}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
-      </div>
+      </Navbar>
       {discarding && (
         <DiscardChangesSheet
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}

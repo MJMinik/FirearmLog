@@ -10,6 +10,7 @@
 // now the card directly above. (F11, session 55: the orphaned
 // ImportScreen was removed — the migration importer library in lib/import/
 // stays forever, per rules 5/46, but it has no user-facing surface.)
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { SyncCard } from './SyncCard.tsx';
@@ -27,10 +28,10 @@ function ScreenShell({ title, onBack, children }: {
 }) {
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={title}>
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">{title}</h1>
       {children}
     </div>

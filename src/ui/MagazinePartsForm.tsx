@@ -8,6 +8,7 @@
 // writes a magazine from a copy held in this screen. A `magId` or `entryId` that
 // does not resolve shows NotFound and creates nothing (browser Forward after a
 // delete re-opens this form with the dead id).
+import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Firearm, Magazine, Match, Session } from '../lib/types.ts';
 import { getAll } from '../lib/db.ts';
@@ -245,9 +246,9 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
     // The navbar and heading are there at once, so the screen announcement finds its heading.
     return (
       <div className="screen">
-        <div className="navbar">
+        <Navbar title="Parts change">
           <button className="back-btn" onClick={onCancel}>‹ Cancel</button>
-        </div>
+        </Navbar>
         <h1 key="title" className="large-title">Parts change</h1>
         <LoadingBody />
       </div>
@@ -298,12 +299,12 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={editing ? 'Edit Parts Change' : 'Log a Parts Change'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" disabled={saving} aria-disabled={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save'}
         </button>
-      </div>
+      </Navbar>
       {discarding && (
         <DiscardChangesSheet
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}
@@ -409,13 +410,16 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
           placeholder="Maker of the part" name="fl-magpart-brand" />
         <SuggestField label="Spec" value={spec} onChange={setSpec} suggestions={pastEntryTexts(mags, 'spec')}
           placeholder="Such as extra power or 11 coil" name="fl-magpart-spec" />
-        <h2>Why replaced (optional)</h2>
-        <div className="seg wrap" role="group" aria-label="Why it was replaced">
-          {MAG_REASON_CHOICES.map((r) => (
-            <button key={r} className={reason === r ? 'on' : ''} aria-pressed={reason === r}
-              onClick={() => setReason(reason === r ? '' : r)}>{MAG_REASON_LABELS[r]}</button>
-          ))}
-        </div>
+        {/* The same picker as "Part replaced" above, so both questions about a
+            change look and answer alike. Optional: the neutral first option is
+            the "not said" state, and the stored values are unchanged. */}
+        <label className="field">Why it was replaced (optional)
+          <select aria-label="Why it was replaced (optional)" value={reason}
+            onChange={(e) => setReason(e.target.value as MagReason | '')}>
+            <option value="">Choose a reason</option>
+            {MAG_REASON_CHOICES.map((r) => <option key={r} value={r}>{MAG_REASON_LABELS[r]}</option>)}
+          </select>
+        </label>
         <label className="field">Cost each (optional)
           <input type="number" inputMode="decimal" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} />
         </label>

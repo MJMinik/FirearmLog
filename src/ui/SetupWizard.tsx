@@ -10,6 +10,7 @@
 // boot-time auto-assigned "Reach A class" — see lib/northStar.ts.
 // (The legacy migration importer lives in lib/import/ with no user-facing
 // surface — F11 removed its last screen; it's not part of any first run.)
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useState } from 'react';
 import { countAll, getAll, getSettings, localLastModified, putSettings } from '../lib/db.ts';
 import { applySetupGoal, goalStepNeeded, SETUP_GOAL_PRESETS } from '../lib/northStar.ts';
@@ -224,7 +225,7 @@ export function SetupWizard({ onFinish, onCancel }: {
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Set up your log">
         {/* F6: on a true first run (auto-presented welcome, no gun yet) Back
             leads nowhere the user has been — hide it. Every other wizard
             screen has a real place to return to. */}
@@ -233,7 +234,7 @@ export function SetupWizard({ onFinish, onCancel }: {
             onClick={mode === 'choose' ? onCancel : mode === 'goal' ? () => setMode('gear') : () => setMode('choose')}>‹ Back</button>
         )}
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Set up your log</h1>
 
       {mode === 'choose' && countsLoaded && counts.guns === 0 && (

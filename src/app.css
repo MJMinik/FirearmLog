@@ -609,7 +609,66 @@ select.category-pick {
 .rule-quote .quote-cite { font-size: var(--fs-footnote); color: var(--text-dim); margin-top: 2px; }
 
 /* ---------- M2: navigation bar on pushed screens ---------- */
-.navbar { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+/* The bar stays put while the screen scrolls (Apple's toolbar standard): leading
+   control, centred title, trailing action. At the top of the screen it is
+   transparent with no hairline; once content is under it, it takes the same
+   translucent material and hairline as the bottom tab bar (.tabbar). The title
+   (.navbar-title, decoration only, aria-hidden) appears when the screen's own
+   large heading has scrolled up beneath the bar, and it is the first thing to
+   give way when space runs short. */
+:root {
+  /* Height of the sample-log banner, published by SampleLogBanner (0 when none). */
+  --sample-banner-h: 0px;
+  /* Where a pinned bar sticks: directly below whatever sits above it. */
+  --navbar-top: var(--sample-banner-h);
+  /* How far down a scrolled-to message must land to clear the pinned bar. */
+  --navbar-clear: calc(var(--navbar-top) + 44px + env(safe-area-inset-top) + 8px);
+}
+@media (min-width: 900px) and (min-height: 500px) {
+  :root { --navbar-top: calc(40px + var(--sample-banner-h)); }
+}
+.screen-overlay { --navbar-top: 0px; scroll-padding-top: calc(44px + env(safe-area-inset-top) + 8px); }
+html:has(.navbar) { scroll-padding-top: var(--navbar-clear); }
+
+.navbar {
+  position: sticky; top: var(--navbar-top); z-index: 31;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  align-items: center; min-height: 44px;
+  /* Full width of the screen column (cancel its 16px side padding); the top
+     safe area belongs to the bar so the material also covers the status bar. */
+  margin: calc(-1 * env(safe-area-inset-top)) -16px -0.5px;
+  padding: env(safe-area-inset-top) 16px 0;
+  border-bottom: 0.5px solid transparent;
+}
+/* The sample banner already clears the top safe area. */
+html:has(.sample-banner) .navbar, html:has(.sample-banner) .navbar-sentinel { margin-top: 0; padding-top: 0; }
+/* The overlay covers the banner, so its bar keeps its own safe-area padding. */
+html .screen-overlay .navbar, html .screen-overlay .navbar-sentinel { margin-top: calc(-1 * env(safe-area-inset-top)); }
+html .screen-overlay .navbar { padding-top: env(safe-area-inset-top); }
+/* Zero-height marker where the bar would sit unpinned (it shares the bar's top
+   margin, so the two collapse into one); the bar reads it to know it is pinned. */
+.navbar-sentinel { display: block; height: 0; margin: calc(-1 * env(safe-area-inset-top)) 0 0; pointer-events: none; }
+.navbar > :first-child { grid-column: 1; grid-row: 1; justify-self: start; }
+.navbar > :nth-child(2):not(.navbar-title) { grid-column: 3; grid-row: 1; justify-self: end; }
+.navbar-stuck {
+  background: var(--tabbar-bg);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border-bottom-color: var(--separator);
+}
+.navbar-title {
+  grid-column: 2; grid-row: 1; min-width: 0;
+  font-size: var(--fs-body); font-weight: 600; color: var(--text);
+  text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; visibility: hidden;
+  transition: opacity 150ms ease, visibility 0s linear 150ms;
+}
+.navbar-title::before { content: attr(data-title); }
+.navbar-title[data-shown='true'] {
+  opacity: 1; visibility: visible;
+  transition: opacity 150ms ease;
+}
 .back-btn, .navbar-action {
   background: none; border: none; color: var(--accent-ink);
   font-size: var(--fs-body); min-height: 44px; min-width: 44px; padding: 0 4px; cursor: pointer;
@@ -1369,7 +1428,9 @@ a.button { text-decoration: none; }
 /* No dropdown may ever size itself wider than the screen... */
 select { max-width: 100%; min-width: 0; min-height: 44px; }
 /* ...and no stray element may widen the page sideways. */
-.screen { overflow-x: hidden; }
+/* clip, not hidden: hidden makes .screen a scroll container, and a sticky child
+   (.navbar) then sticks to .screen instead of the viewport. */
+.screen { overflow-x: hidden; overflow-x: clip; }
 /* Session form ammo rows: dropdown shares the row with the rounds box. */
 .ammo-pick { flex: 1; min-width: 0; }
 

@@ -2,6 +2,7 @@
 // grain, bullet type, rounds on hand, and what those rounds cost. The
 // cost/round shown prefers the FIFO "in the can" number (from linked Ammo
 // Purchases) and falls back to the manually typed figure.
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { ScreenLoading } from './ScreenState.tsx';
 import type { Ammunition, Purchase, Session } from '../lib/types.ts';
@@ -58,9 +59,9 @@ export function AmmoScreen({ refreshKey, onBack, openForm }: {
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Ammo">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
-      </div>
+      </Navbar>
       <h1 className="large-title">Ammo <InfoTip title="Ammo">Every kind of ammo you have on hand — rounds left and their cost per round. Cost is figured first-in-first-out (oldest rounds counted first), so it reflects what you actually paid; log your ammo buys under Costs &amp; Purchases to keep it accurate.</InfoTip></h1>
       <button className="button" onClick={() => openForm()}>+ Add Ammo</button>
       {ammo.length > 8 && <ListSearch value={q} onChange={setQ} placeholder="Search ammo" />}
@@ -327,10 +328,10 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={editing ? 'Edit Ammo' : 'Add Ammo'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
-      </div>
+      </Navbar>
       {discarding && (
         <DiscardChangesSheet
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}

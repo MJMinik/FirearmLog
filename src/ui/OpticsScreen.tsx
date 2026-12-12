@@ -1,5 +1,6 @@
 // Optics (PT parity, Phase F). Each optic carries a battery log. Spare Parts
 // moved to its own section (PartsScreen.tsx) per Michael's June 14 request.
+import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Firearm, Optic, Reminder } from '../lib/types.ts';
 import { deleteOne, getAll, getOne, getSettings, putOne } from '../lib/db.ts';
@@ -212,10 +213,10 @@ export function OpticsScreen({ refreshKey, onBack, openOpticForm, openReminderFo
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Optics">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Optics <InfoTip title="Optics">Red dots and scopes. Track each optic, attach it to a gun, and its cost feeds Costs &amp; Purchases.</InfoTip></h1>
       <FormProblem problem={problem} />
 
@@ -473,10 +474,10 @@ export function OpticForm({ id, firearmId, onSaved, onCancel, onDirtyChange, onS
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={original ? 'Edit Optic' : 'New Optic'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
-      </div>
+      </Navbar>
       {discarding && (
         <DiscardChangesSheet
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}

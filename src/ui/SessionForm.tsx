@@ -1,6 +1,7 @@
 // Log or edit a session (spec §8.1): kind, date, guns with per-gun rounds,
 // multiple drills via the context-aware picker, photos/videos, malfunctions,
 // ratings, fee, notes. Removals are STAGED — cancel really cancels (rule F3).
+import { Navbar } from './Navbar.tsx';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   Ammunition, AppSettings, ChecklistCustomItems, DrillDef, DrillResult, Firearm, GunCategory,
@@ -1185,12 +1186,12 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
 
   return (
     <div className="screen" onChange={() => setTouched(true)}>
-      <div className="navbar">
+      <Navbar title={converting ? 'Log Session (from Plan)' : editing ? 'Edit Session' : planned ? 'Plan Session' : 'Log Session'}>
         <button className="back-btn" onClick={() => (touched ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" disabled={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save'}
         </button>
-      </div>
+      </Navbar>
       <h1 className="large-title">{converting ? 'Log Session (from Plan)' : editing ? 'Edit Session' : planned ? 'Plan Session' : 'Log Session'}</h1>
       {problem && !['date', 'guns', 'drills', 'ammo', 'rangeFee'].includes(problem.field) && (
         <p className="form-problem" role="alert">{problem.message}</p>

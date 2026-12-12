@@ -12,6 +12,7 @@
 // already knows how to reach the user on every platform including the
 // installed iPhone app.
 
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useState } from 'react';
 import { getAll } from '../lib/db.ts';
 import { CSV_TABLES, buildLookup } from '../lib/csvTables.ts';
@@ -115,10 +116,10 @@ export function ExportCsvScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Export as CSV">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Export as CSV</h1>
 
       <div className="card">

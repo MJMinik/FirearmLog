@@ -6,6 +6,7 @@
 // never dressed up as a rulebook figure. Voice: user-focused and factual -- the
 // wiki explains the shooter's numbers, it does NOT talk about itself. Read-only.
 
+import { Navbar } from './Navbar.tsx';
 import { useLayoutEffect, type ReactNode } from 'react';
 import {
   USPSA_SCORING_QUOTES, USPSA_CLASS_QUOTES, STEEL_RULE_QUOTES, IDPA_RULE_QUOTES,
@@ -66,10 +67,10 @@ export function NumbersGuide({ onBack, section }: { onBack: () => void; section?
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="How the numbers work">
         <button className="back-btn" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">How the numbers work</h1>
       <p className="report-note">
         Every number on your debrief, laid out the same way: the actual math, a plain-English

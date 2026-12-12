@@ -1,5 +1,6 @@
 // The Compete tab (spec §11): matches, classifiers, classification progress,
 // and the season at a glance.
+import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScreenLoading } from './ScreenState.tsx';
 import type { Classifier, Firearm, Match, Media } from '../lib/types.ts';
@@ -383,10 +384,10 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
 
   return (
     <div className="screen" onChange={() => setTouched(true)}>
-      <div className="navbar">
+      <Navbar title={original ? 'Edit Classifier' : 'Log Classifier'}>
         <button className="back-btn" onClick={() => (touched ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
-      </div>
+      </Navbar>
       <h1 className="large-title">{original ? 'Edit Classifier' : 'Log Classifier'}</h1>
       <FormProblem problem={problem} />
       {discarding && (

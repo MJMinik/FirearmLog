@@ -1,3 +1,4 @@
+import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Firearm, GunCategory, Match, Reference, Session } from '../lib/types.ts';
 import { GUN_CATEGORIES } from '../lib/types.ts';
@@ -332,10 +333,10 @@ export function GunForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }:
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={editing ? 'Edit Gun' : 'New Gun'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
-      </div>
+      </Navbar>
       {discarding && (
         <DiscardChangesSheet
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}

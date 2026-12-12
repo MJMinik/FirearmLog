@@ -3,6 +3,7 @@
 // Classifier record per NEW score (skipping any already in your log) and they
 // feed the existing C->B classification view. Nothing is written until "Import".
 // The parser is pure + tested in src/lib/uspsaClassifier.ts.
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { Classifier } from '../lib/types.ts';
 import { getAll, commitClassifiers } from '../lib/db.ts';
@@ -72,10 +73,10 @@ export function UspsaImport({ onCancel, onDone }: {
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Import USPSA Classifiers">
         <button className="back-btn" onClick={onCancel}>‹ Cancel</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Import USPSA Classifiers</h1>
 
       <FormProblem problem={problem} />

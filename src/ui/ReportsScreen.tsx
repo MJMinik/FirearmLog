@@ -3,6 +3,7 @@
 // the desktop menu bar's Reports menu and this screen share one code path
 // (menu-bar work, July 2026); this screen keeps the browsing UI: descriptions,
 // the how-to note, and the pop-up-blocked message.
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useState } from 'react';
 import {
   REPORTS, loadReportBundle, openReportWindow, presentReport, reportFailed,
@@ -58,10 +59,10 @@ export function ReportsScreen({ refreshKey, onBack, popupBlocked }: {
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Reports">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Reports <InfoTip title="Reports">Printable summaries — round count, costs, season, malfunctions, maintenance, insurance. Save as PDF.</InfoTip></h1>
       <FormProblem problem={problem} />
       <p className="report-note">Each opens a printable page — use your browser's "Save as PDF" to keep a copy.</p>

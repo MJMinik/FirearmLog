@@ -1,5 +1,6 @@
 // Match logging (spec §11): the full match record with stage-by-stage entry,
 // auto hit factors, stage videos, entry fee, and PractiScore link.
+import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Ammunition, AppSettings, Firearm, Magazine, MalfunctionEntry, Match, MatchStage, Media } from '../lib/types.ts';
 import { deleteOne, getAll, getMediaForOwner, getOne, getSettings, putOne, putSettings } from '../lib/db.ts';
@@ -273,10 +274,10 @@ export function MatchDetail({ id, onEdit, onBack, onDeleted, refreshKey, open }:
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={match.name || formatDayKey(match.date)}>
         <button className="back-btn" onClick={onBack}>‹ Back</button>
         <button className="navbar-action" onClick={onEdit}>Edit</button>
-      </div>
+      </Navbar>
       <h1 className="large-title">{match.name || formatDayKey(match.date)}</h1>
 
       {(match.matchPercent != null || match.divisionPlace != null) && (
@@ -1203,12 +1204,12 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
 
   return (
     <div className="screen" onChange={() => { setTouched(true); if (problem?.field === 'numbers') setProblem(null); }}>
-      <div className="navbar">
+      <Navbar title={editing ? 'Edit Match' : 'Log Match'}>
         <button className="back-btn" onClick={() => (touched ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" disabled={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save'}
         </button>
-      </div>
+      </Navbar>
       <h1 className="large-title">{editing ? 'Edit Match' : 'Log Match'}</h1>
       {problem && !['date', 'gun', 'matchGroup', 'numbers'].includes(problem.field) && (
         <p className="form-problem" role="alert">{problem.message}</p>

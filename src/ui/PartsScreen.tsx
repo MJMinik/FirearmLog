@@ -2,6 +2,7 @@
 // Michael's June 14 request). Spare parts (tied to a gun or "Any / Universal")
 // PLUS any optic not currently mounted on a firearm, which lives here as
 // inventory until you assign it to a gun. Includes a printable report.
+import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Firearm, Optic, Part, Reminder } from '../lib/types.ts';
 import { deleteOne, getAll, getOne, getSettings, putOne } from '../lib/db.ts';
@@ -76,10 +77,10 @@ export function PartsScreen({ refreshKey, onBack, openPartForm, openOpticForm }:
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Parts">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Parts <InfoTip title="Parts">Spare parts and spare optics on the shelf. What you buy here feeds Costs &amp; Purchases.</InfoTip></h1>
       <FormProblem problem={problem} />
 
@@ -257,10 +258,10 @@ export function PartForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={original ? 'Edit Part' : 'New Part'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
-      </div>
+      </Navbar>
       {discarding && (
         <DiscardChangesSheet
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}

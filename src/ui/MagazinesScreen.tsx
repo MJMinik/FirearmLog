@@ -1,6 +1,7 @@
 // Magazines: the user's magazine list, fully editable. Round counts shown
 // here are DERIVED (starting count + logged-session attributions — lib/mags.ts);
 // the form edits only the starting count.
+import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppSettings, Firearm, Magazine, Match, Session } from '../lib/types.ts';
 import { magLifetimeRounds } from '../lib/mags.ts';
@@ -93,10 +94,10 @@ export function MagazinesScreen({ refreshKey, onBack, openForm, openDetail, open
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Magazines">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Magazines <InfoTip title="Magazines">Your magazines, grouped by the guns they fit. The round count is each mag&rsquo;s starting count plus every round your logged sessions attribute to it — pick the mags you ran when logging a session and the counts keep themselves. Tap a magazine to see its parts and when each was last replaced; set your own round intervals in Settings and a part that reaches one is marked Recommended. A magazine you flagged for cleaning in a session or a match shows a Needs cleaning tag here until you mark it cleaned on its page.</InfoTip></h1>
       <button className="button" onClick={() => openForm()}>+ Add Magazine</button>
       <button className="button secondary" style={{ marginTop: 8 }} onClick={openPartsForm}>Log a parts change</button>
@@ -317,12 +318,12 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={original ? 'Edit Magazine' : 'New Magazine'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" disabled={saving} aria-disabled={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save'}
         </button>
-      </div>
+      </Navbar>
       {discarding && (
         <DiscardChangesSheet
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}

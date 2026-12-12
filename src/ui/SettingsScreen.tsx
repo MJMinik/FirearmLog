@@ -3,6 +3,7 @@
 // the guarded "Clear all data" wipe (also kept in Tour & Setup). Preferences
 // read/write through the existing settings-save path (putSettings) — no new
 // storage mechanism.
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { getSettings, putSettings } from '../lib/db.ts';
 import { normaliseName, normaliseStoredNames, scsaNumberPatch } from '../lib/shooterMatch.ts';
@@ -210,10 +211,10 @@ export function SettingsScreen({ onBack, open }: { onBack: () => void; open?: (v
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Settings">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Settings</h1>
 
       <div className="card">

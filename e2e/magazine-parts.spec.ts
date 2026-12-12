@@ -201,7 +201,7 @@ test.describe('Magazine page and the parts change form', () => {
     await choosePart(page, 'Spring');
     await page.getByLabel('Brand').fill('Wolff');
     await page.getByLabel('Spec').fill('Extra power');
-    await page.getByRole('group', { name: 'Why it was replaced' }).getByRole('button', { name: 'Changed the setup' }).click();
+    await page.getByLabel('Why it was replaced').selectOption({ label: 'Changed the setup' });
     await expect(page.getByText('Leave blank if you already logged this purchase.')).toBeVisible();
     await page.getByLabel('Cost each (optional)').fill('9.50');
     await page.getByRole('button', { name: 'Save parts change' }).click();
@@ -914,5 +914,64 @@ test.describe('Magazine page like the gun page; the parts form picker and folded
     await page.getByRole('button', { name: 'Log a parts change' }).click();
     await expect(page.getByRole('button', { name: 'Also replaced on other magazines' })).toHaveCount(0);
     await expect(magToggle(page, 'M02')).toBeVisible();
+  });
+
+  // ---- "Why it was replaced" is a picker, built like "Part replaced" (Michael, 12 Dec 2026) ----
+  const reasonPicker = (page: Page) => page.getByRole('combobox', { name: 'Why it was replaced (optional)' });
+
+  test('NAV-8a: from a magazine page, "Why it was replaced" is a labelled picker; the stored reason is unchanged', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await bareLog(page, [magRec({ id: 'm1', label: 'M01', total: 100 })]);
+    await openMagazinePage(page, 'M01');
+    await page.getByRole('button', { name: 'Log a parts change' }).click();
+    await expect(reasonPicker(page)).toBeVisible();
+    // Same shape as "Part replaced": a select, a visible label, a neutral first option, 44 px tall.
+    expect(await reasonPicker(page).evaluate((el) => el.tagName)).toBe('SELECT');
+    expect(await page.locator('label.field', { has: reasonPicker(page) }).textContent()).toContain('Why it was replaced (optional)');
+    await expect(reasonPicker(page).locator('option')).toHaveText(['Choose a reason', 'Scheduled', 'Misbehaving', 'Changed the setup', 'Other']);
+    await expect(reasonPicker(page)).toHaveValue('');
+    expect((await reasonPicker(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // The old button group is gone.
+    await expect(page.getByRole('group', { name: 'Why it was replaced' })).toHaveCount(0);
+    // The required part still blocks the save, whatever the reason says.
+    await reasonPicker(page).selectOption({ label: 'Misbehaving' });
+    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await expect(page.getByRole('alert')).toContainText('Pick the part that was replaced.');
+    await choosePart(page, 'Spring');
+    await reasonPicker(page).selectOption({ label: 'Changed the setup' });
+    await page.getByRole('button', { name: 'Save parts change' }).click();
+    const history = main(page).locator('.card', { has: page.getByRole('heading', { name: 'History' }) });
+    await expect(history).toContainText('Changed the setup');
+    const mag = (await idbAll<{ id: string; partHistory?: { reason: string }[] }>(page, 'magazines')).find((m) => m.id === 'm1');
+    expect(mag?.partHistory?.[0].reason).toBe('upgrade');
+  });
+
+  test('NAV-8b: from the Magazines list (several magazines), the same picker; leaving it on the neutral option stores no reason', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await bareLog(page, [magRec({ id: 'm1', label: 'M01', total: 100 }), magRec({ id: 'm2', label: 'M02', total: 100 })]);
+    await gotoSection(page, 'Magazines');
+    await page.getByRole('button', { name: 'Log a parts change' }).click();
+    await expect(reasonPicker(page)).toBeVisible();
+    await expect(reasonPicker(page).locator('option')).toHaveText(['Choose a reason', 'Scheduled', 'Misbehaving', 'Changed the setup', 'Other']);
+    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await expect(page.getByRole('alert')).toContainText('Pick the part that was replaced.');
+    await choosePart(page, 'Follower');
+    await magToggle(page, 'M01').click();
+    await magToggle(page, 'M02').click();
+    await reasonPicker(page).selectOption({ label: 'Scheduled' });
+    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await expect(listHeading(page)).toBeVisible();
+    await expect.poll(async () => (await idbAll<{ partHistory?: unknown[] }>(page, 'magazines')).filter((m) => m.partHistory).length).toBe(2);
+    const mags = await idbAll<{ label: string; partHistory?: { reason: string }[] }>(page, 'magazines');
+    for (const l of ['M01', 'M02']) expect(mags.find((m) => m.label === l)?.partHistory?.[0].reason, l).toBe('scheduled');
+    await openMagazinePage(page, 'M01');
+    await expect(main(page).locator('.card', { has: page.getByRole('heading', { name: 'History' }) })).toContainText('Scheduled');
+    // And with the reason left alone: the entry saves with none.
+    await page.getByRole('button', { name: 'Log a parts change' }).click();
+    await choosePart(page, 'Tube');
+    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await expect.poll(async () => (await idbAll<{ label: string; partHistory?: { part: string; reason: string }[] }>(page, 'magazines')).find((m) => m.label === 'M01')?.partHistory?.length).toBe(2);
+    const m01 = (await idbAll<{ label: string; partHistory?: { part: string; reason: string }[] }>(page, 'magazines')).find((m) => m.label === 'M01');
+    expect(m01?.partHistory?.find((h) => h.part === 'tube')?.reason).toBe('');
   });
 });

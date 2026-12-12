@@ -2,6 +2,7 @@
 // exactly once. Range fees come straight off sessions, match fees straight off
 // matches (the single-source rule) — purchases cover everything else. Per-gun
 // spend prorates multi-gun sessions by rounds (the old F2 bug, now unit-tested).
+import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScreenLoading } from './ScreenState.tsx';
 import type { Ammunition, Firearm, Magazine, Match, Optic, Part, Purchase, Session } from '../lib/types.ts';
@@ -131,9 +132,9 @@ export function CostsScreen({ refreshKey, onBack, openForm, openPart, openMagazi
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Costs & Purchases">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
-      </div>
+      </Navbar>
       <h1 className="large-title">Costs &amp; Purchases</h1>
       <button className="button" onClick={() => openForm()}>+ Add Purchase</button>
       <div style={{ height: 16 }} />
@@ -428,12 +429,12 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={editing ? 'Edit Purchase' : 'Add Purchase'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" disabled={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save'}
         </button>
-      </div>
+      </Navbar>
       {discarding && (
         <DiscardChangesSheet
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}

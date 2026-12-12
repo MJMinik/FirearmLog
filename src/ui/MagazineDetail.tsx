@@ -7,6 +7,7 @@
 //
 // The word "Recommended" appears only once a part has done as many rounds as an
 // interval the shooter set himself. It is never "due", never red.
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { AppSettings, Firearm, Magazine, MalfunctionEntry, Match, Session } from '../lib/types.ts';
 import { getAll, getOne, getSettings } from '../lib/db.ts';
@@ -95,9 +96,9 @@ export function MagazineDetail({ id, refreshKey, onBack, onEdit, onLogChange, on
     // The navbar and heading are there at once, so the screen announcement finds its heading.
     return (
       <div className="screen">
-        <div className="navbar">
+        <Navbar title="Magazine">
           <button className="back-btn" onClick={onBack}>‹ Back</button>
-        </div>
+        </Navbar>
         <h1 className="large-title">Magazine</h1>
         <LoadingBody />
       </div>
@@ -207,10 +208,10 @@ export function MagazineDetail({ id, refreshKey, onBack, onEdit, onLogChange, on
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={`${mag.label}${mag.active ? '' : ' (retired)'}`}>
         <button className="back-btn" onClick={onBack}>‹ Back</button>
         <button className="navbar-action" onClick={onEdit}>Edit</button>
-      </div>
+      </Navbar>
       <h1 className="large-title">{mag.label}{mag.active ? '' : ' (retired)'}</h1>
       {problem && <p className="form-problem" role="alert">{problem}</p>}
       <p className="sr-only" role="status">{dismissNote}</p>

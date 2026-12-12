@@ -1,5 +1,6 @@
 // The drill library: see every drill, fix its dry/live setting, gun types,
 // and descriptions, or add your own (reqs. 19–20).
+import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DrillDef, DrillSkill, GunCategory } from '../lib/types.ts';
 import { GUN_CATEGORIES } from '../lib/types.ts';
@@ -87,10 +88,10 @@ export function DrillsScreen({ refreshKey, onBack, openForm, openHistory, openTe
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Drills">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Drills <InfoTip title="Drills">Your drill library, grouped by the skill each drill trains — draw, reloads, transitions, and so on, with the eight Steel Challenge stages kept together. Each drill is also tagged by gun type and dry/live, so the session picker shows the right ones. Tap a drill to read how to run it and see your history on it, or "+ Add Drill" to create your own. The Steel Challenge tempo trainer plays the pace for a class: open it from the button at the top of this screen, or from the Tempo button on any Steel Challenge stage.</InfoTip></h1>
       <button className="button" onClick={() => { remember(); openForm(); }}>+ Add Drill</button>
       {/* 20 Nov 2026, Michael after the tempo tap test: "All components work
@@ -309,10 +310,10 @@ export function DrillForm({ id, initialName, initialFire, initialCats, onSaved, 
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={original ? 'Edit Drill' : 'New Drill'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
-      </div>
+      </Navbar>
       {discarding && (
         <DiscardChangesSheet
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}

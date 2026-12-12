@@ -2,6 +2,7 @@
 // a trend of your key number, your best, and every attempt (newest first),
 // each tapping through to the session it came from. Read-only view over the
 // drill results you already log; no data-model change.
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useState } from 'react';
 import { ScreenLoading } from './ScreenState.tsx';
 import type { View } from './nav.ts';
@@ -40,10 +41,10 @@ export function DrillHistoryScreen({ name, refreshKey, onBack, open }: {
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={name}>
         <button className="back-btn" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">{name}</h1>
 
       {attempts.length === 0 ? (

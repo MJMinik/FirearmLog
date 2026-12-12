@@ -9,6 +9,7 @@
 // every write re-reads the match from disk immediately before it happens
 // (src/lib/stageScoresWrite.ts) -- never a snapshot this screen has been
 // holding since it loaded.
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useState } from 'react';
 import type { AppSettings, Match } from '../lib/types.ts';
 import { getOne, getSettings } from '../lib/db.ts';
@@ -185,7 +186,7 @@ export function StageScoresScreen({ id, onBack, open }: {
   if (!isUspsa || stageCount === 0) {
     return (
       <div className="screen">
-        <div className="navbar"><button className="back-btn" onClick={onBack}>‹ Back</button></div>
+        <Navbar title="Add stage scores"><button className="back-btn" onClick={onBack}>‹ Back</button></Navbar>
         <h1 className="large-title">Add stage scores</h1>
         <div className="card">
           <p className="report-note">
@@ -203,7 +204,7 @@ export function StageScoresScreen({ id, onBack, open }: {
     const alreadyFilled = stageFilled(match, activeStage);
     return (
       <div className="screen">
-        <div className="navbar"><button className="back-btn" onClick={closeStage}>‹ Stages</button></div>
+        <Navbar title={`Stage ${activeStage}`}><button className="back-btn" onClick={closeStage}>‹ Stages</button></Navbar>
         <h1 className="large-title">Stage {activeStage}</h1>
 
         {writeProblem && <p className="form-problem" role="alert">{writeProblem}</p>}
@@ -349,7 +350,7 @@ export function StageScoresScreen({ id, onBack, open }: {
   // ── Stage list ─────────────────────────────────────────────────────────
   return (
     <div className="screen">
-      <div className="navbar"><button className="back-btn" onClick={onBack}>‹ Back</button></div>
+      <Navbar title="Add stage scores"><button className="back-btn" onClick={onBack}>‹ Back</button></Navbar>
       <h1 className="large-title">Add stage scores</h1>
       <div className="card">
         <p className="report-note">

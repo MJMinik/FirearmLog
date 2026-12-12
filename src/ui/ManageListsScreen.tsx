@@ -2,6 +2,7 @@
 // Accessed via Settings → Manage lists. Data is derived from existing records
 // (Option A from the spec) — no new stores, no schema change. All writes use
 // existing putOne / putSettings.
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useState } from 'react';
 import type { AppSettings, Ammunition, Firearm, Goal, Optic, Part, Purchase, Session } from '../lib/types.ts';
 import { getAll, getOne, getSettings, putOne, putSettings } from '../lib/db.ts';
@@ -61,10 +62,10 @@ export function ManageListsScreen({ onBack, onOpen }: {
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Manage lists">
         <button className="back-btn" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Manage lists</h1>
 
       <p className="report-note" style={{ marginBottom: 12 }}>
@@ -268,10 +269,10 @@ export function ListDetailScreen({ listId, onBack }: {
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={def.uiName}>
         <button className="back-btn" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">{def.uiName}</h1>
 
       {visible.length === 0 && hidden.length === 0 && (

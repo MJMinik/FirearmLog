@@ -2,6 +2,7 @@
 // §4.3 "everything drills down"). Every malfunction you've logged, searchable and
 // filterable by gun, type, ammo, magazine, and date — tap one to open its
 // session. Read-only: it only displays existing records, never writes.
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { ScreenLoading } from './ScreenState.tsx';
 import type { Ammunition, Firearm, Magazine, MalfunctionEntry, Match, Session } from '../lib/types.ts';
@@ -86,9 +87,9 @@ export function MalfunctionsScreen({ refreshKey, onBack, openSession, openMatch 
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Malfunctions">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
-      </div>
+      </Navbar>
       <h1 className="large-title">Malfunctions <InfoTip title="Malfunctions">Every malfunction you've logged, newest first. Search or filter by gun, type, ammo, or magazine to spot patterns — like a magazine or ammo that jams more than the rest. Tap one to open the session it happened in.</InfoTip></h1>
 
       {malfs.length > 0 && (

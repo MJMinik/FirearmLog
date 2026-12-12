@@ -2,6 +2,7 @@
 // grouped by URGENCY — Overdue / Coming up / Later — not by gun, because a shooter
 // asks "what's due?" (spec §6b LOCKED). Templates are an on-demand library; the
 // empty state does the discovery. Date reminders can be exported to the calendar.
+import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScreenLoading, ScreenError } from './ScreenState.tsx';
 import type { Firearm, Match, Optic, Reminder, Session } from '../lib/types.ts';
@@ -102,10 +103,10 @@ export function RemindersScreen({ refreshKey, onBack, open }: {
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Reminders">
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Reminders <InfoTip title="Reminders">Nudges for the things that run on a schedule — a red-dot battery, a recoil spring by round count, a membership renewal. You'll see them here and on Home when they're coming up; there's no push notification, but you can add a date reminder to your calendar. Pick a common reminder or add your own.</InfoTip></h1>
 
       {reminders.length === 0 ? (
@@ -515,10 +516,10 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={editing ? 'Edit Reminder' : 'New Reminder'}>
         <button className="back-btn" onClick={onCancel}>‹ Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
-      </div>
+      </Navbar>
       <h1 className="large-title">{editing ? 'Edit Reminder' : 'New Reminder'}</h1>
       <FormProblem problem={problem} />
 

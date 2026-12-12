@@ -4,6 +4,7 @@
 // comes in TWO versions — phone vs. desktop — because navigation differs (e.g.
 // the gear sections live under "More" on a phone but in the sidebar on a
 // computer). One builder produces both so the prose stays in one place (DRY).
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import type { View } from './nav.ts';
 import { Sheet } from './Sheet.tsx';
@@ -307,10 +308,10 @@ export function HelpScreen({ onBack, open, onGoTab, initialTour, onDemoLoaded }:
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Tour & Setup">
         <button className="back-btn" onClick={onBack}>‹ Back</button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Tour &amp; Setup</h1>
 
       <InstallCard />

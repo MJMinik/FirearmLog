@@ -1,3 +1,4 @@
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { Firearm, MaintenanceEntry, Match, Media, Optic, Reference, Reminder, Session } from '../lib/types.ts';
 import { getAll, getMediaForOwner, getOne, putOne } from '../lib/db.ts';
@@ -141,10 +142,10 @@ export function GunDetail({ id, onEdit, onBack, onLogMaintenance, onEditMaintena
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title={gun.name}>
         <button className="back-btn" onClick={onBack}>‹ Back</button>
         <button className="navbar-action" onClick={onEdit}>Edit</button>
-      </div>
+      </Navbar>
       <h1 className="large-title">{gun.name}</h1>
 
       {!isActive(gun) && (

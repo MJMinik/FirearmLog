@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { clearAllData } from '../lib/db.ts';
 import { ConfirmSheet } from './Sheet.tsx';
 
@@ -21,6 +21,20 @@ export function SampleLogBanner() {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(false);
+  const bannerRef = useRef<HTMLDivElement>(null);
+
+  // Publish the banner's live height so the pinned screen bar can stick directly
+  // below it (the height changes with text size and wrapping).
+  useLayoutEffect(() => {
+    const el = bannerRef.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty('--sample-banner-h', `${Math.floor(el.getBoundingClientRect().height)}px`);
+    publish();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publish);
+    ro?.observe(el);
+    return () => { ro?.disconnect(); root.style.removeProperty('--sample-banner-h'); };
+  }, []);
 
   async function startMyOwnLog() {
     if (busy) return;
@@ -40,7 +54,7 @@ export function SampleLogBanner() {
 
   return (
     <>
-      <div className="sample-banner" role="status">
+      <div className="sample-banner" role="status" ref={bannerRef}>
         <span className="sample-banner-text">
           {err ? 'Could not clear the sample — nothing was changed. Please try again.'
             : 'You’re exploring a sample log — add, change, or delete anything. It’s just sample data.'}

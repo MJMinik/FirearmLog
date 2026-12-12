@@ -31,6 +31,7 @@
 // NOTE ON PUNCTUATION: no string in this file uses an em dash, comments
 // included (rule 44 / DESIGN_DIRECTION section 4).
 
+import { Navbar } from './Navbar.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   batchesMissingFromHistory, getAll, getImportHistory,
@@ -466,12 +467,12 @@ export function ImportCsvScreen({ onBack, open }: {
 
   return (
     <div className="screen">
-      <div className="navbar">
+      <Navbar title="Import from CSV">
         <button className="back-btn section-back" onClick={stage === 'pick' ? onBack : startOver}>
           {stage === 'pick' ? '‹ Back' : '‹ Start over'}
         </button>
         <span />
-      </div>
+      </Navbar>
       <h1 className="large-title">Import from CSV</h1>
 
       <FormProblem problem={problem} />
