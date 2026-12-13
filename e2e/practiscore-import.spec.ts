@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, barCancel } from './helpers';
 import { GUNCRAFT_2026_08_02_STAGE1_COMBINED } from '../tests/fixtures/stageScoresGuncraft-2026-08-02.ts';
 
 // End-to-end coverage for the PractiScore importer (src/ui/PractiScoreImport.tsx):
@@ -270,7 +270,7 @@ test.describe('PractiScore import', () => {
     await expect(main.getByText('Which one is you?')).toHaveCount(0);
 
     // Leaving the screen confirms nothing was written.
-    await main.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
     await expect(main.getByRole('heading', { name: 'Compete' })).toBeVisible();
     await expect(matchRows).toHaveCount(totalBefore);
   });
@@ -312,7 +312,7 @@ test.describe('PractiScore import', () => {
 
     // Leaving the screen and reloading confirms nothing was written to disk —
     // not just that the in-memory step never advanced.
-    await main.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
     await expect(main.getByRole('heading', { name: 'Compete' })).toBeVisible();
     await page.reload();
     await gotoTab(page, 'Compete');

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, barCancel } from './helpers';
 
 // End-to-end coverage for the USPSA classifier importer (src/ui/UspsaImport.tsx):
 // paste/try-sample -> parse -> preview (which scores are new vs. already logged)
@@ -105,7 +105,7 @@ test.describe('USPSA classifier import', () => {
     await expect(main.getByRole('button', { name: /Import \d+ new/ })).toHaveCount(0);
 
     // Leaving the screen confirms nothing was written.
-    await main.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
     await expect(main.getByRole('heading', { name: 'Compete' })).toBeVisible();
     await expect(classifierRows).toHaveCount(totalBefore);
   });

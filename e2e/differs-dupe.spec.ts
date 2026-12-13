@@ -322,7 +322,7 @@ test.describe('the differs question, mutual exclusion, and duplicate warnings', 
     await expect(page.getByRole('dialog', { name: 'Looks like you already saved this match.' })).toBeVisible();
 
     // Cancel: the log is unchanged.
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(addedSince(afterFirst, await readMatches(page))).toHaveLength(0);
 
     // Save again, Cancel's sheet reappears, then Save Anyway -- a second
@@ -387,7 +387,7 @@ test.describe('the differs question, mutual exclusion, and duplicate warnings', 
     await main.locator('.pick-bar').getByRole('button', { name: 'Save match' }).click();
     await expect(page.getByRole('dialog', { name: 'Looks like you already saved this match.' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(addedSince(afterFirst, await readMatches(page))).toHaveLength(0);
   });
 
@@ -432,6 +432,6 @@ test.describe('the differs question, mutual exclusion, and duplicate warnings', 
     // The message names the name that was actually written — the fallback,
     // not an empty string.
     await expect(sheet.getByText('Steel Challenge Match', { exact: false })).toBeVisible();
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   });
 });

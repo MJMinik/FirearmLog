@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { barCancel } from './helpers';
 
 // Activation pass (session 35): the empty-Home fallback — what a newcomer sees
 // after skipping the Setup Wizard with an empty log — must lead with the real
@@ -67,7 +68,7 @@ test.describe('First-run coach marks', () => {
     // ✕ persists: cancel out, reopen the form, the mark stays gone.
     await mark.getByRole('button', { name: 'Dismiss tip' }).click();
     await expect(mark).toHaveCount(0);
-    await page.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
     await main.getByRole('button', { name: '+ Add your first gun' }).click();
     await expect(page.getByRole('heading', { name: 'New Gun' })).toBeVisible();
     await expect(page.getByRole('note').filter({ hasText: 'tap Save' })).toHaveCount(0);

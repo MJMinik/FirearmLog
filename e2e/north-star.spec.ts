@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection } from './helpers';
+import { seedDemo, gotoTab, gotoSection, barCancel } from './helpers';
 
 // F10 + F2, end to end. The North Star is ASKED in the Setup Wizard's goal
 // step (presets + write-your-own + skip) — the old boot-time auto-seed is
@@ -149,7 +149,7 @@ test.describe('Guided handoff (F2): Home points at the first session', () => {
     // Step 3's row is the action: it opens Log Session directly.
     await main.getByRole('button', { name: '3. Log your first session' }).click();
     await expect(page.getByTestId('session-guns-card')).toBeVisible();
-    await page.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
 
     // Log the first session (same minimal flow the sessions spec uses).
     // exact: true — the checklist row's sub mentions "+ Log Session", so a

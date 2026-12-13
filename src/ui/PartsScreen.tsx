@@ -19,7 +19,7 @@ import { useDirtyTracker } from './useDirtyTracker.ts';
 import { ScreenError } from './ScreenState.tsx';
 import { InfoTip } from './InfoTip.tsx';
 import { SuggestField, noAutofillProps } from './SuggestField.tsx';
-import { FormProblem } from './FormProblem.tsx';
+import { FormProblem, useFormProblem } from './FormProblem.tsx';
 import { ListSearch, matchesQuery } from './ListSearch.tsx';
 import { ownedGuns } from '../lib/gunStatus.ts';
 
@@ -165,7 +165,7 @@ export function PartForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
   const [vendor, setVendor] = useState('');
   const [datePurchased, setDatePurchased] = useState('');
   const [notes, setNotes] = useState('');
-  const [problem, setProblem] = useState('');
+  const { problem, attempt, block, clear } = useFormProblem();
   const [confirming, setConfirming] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   // AUDIT FIX (July 20 2026): on EDIT, gate the dirty baseline on the getOne
@@ -212,7 +212,8 @@ export function PartForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
 
   async function persistForm(): Promise<boolean> {
     const p = saveProblem();
-    if (p) { setProblem(p); return false; }
+    if (p) { block(p); return false; }
+    clear();
     const qty = Number(quantity);
     const partCost = cost.trim() === '' ? null : Number(cost);
     const fields = {
@@ -257,9 +258,9 @@ export function PartForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
   const vendorSuggestions = recentValues(allParts.map((p) => ({ date: String(p.updatedAt), value: p.vendor ?? '' })));
 
   return (
-    <div className="screen">
+    <div className="screen" onChange={clear}>
       <Navbar title={original ? 'Edit Part' : 'New Part'}>
-        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
       </Navbar>
       {discarding && (
@@ -269,7 +270,7 @@ export function PartForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
       <h1 className="large-title">{original ? 'Edit Part' : 'New Part'}</h1>
-      <FormProblem problem={problem} />
+      <FormProblem problem={problem} attempt={attempt} />
       <div className="card">
         <SuggestField label="Part name" value={name} onChange={setName} name="fl-part-name"
           suggestions={filterHidden(nameSuggestions, hiddenSuggestions, 'part-names')} placeholder="Recoil spring" />
@@ -306,9 +307,9 @@ export function PartForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
       </div>
       <button className="button" onClick={() => void save()}>{original ? 'Save changes' : 'Add Part'}</button>
       {original && (
-        <button className="button danger" style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
-          Delete Part
-        </button>
+        <div className="form-delete-group">
+          <button className="button danger" onClick={() => setConfirming(true)}>Delete Part</button>
+        </div>
       )}
       {confirming && (
         <ConfirmSheet

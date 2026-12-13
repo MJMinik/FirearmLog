@@ -14,7 +14,7 @@ import { buildRefLookup } from '../lib/referenceData.ts';
 import { InfoTip } from './InfoTip.tsx';
 import { ConfirmSheet, DiscardChangesSheet } from './Sheet.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
-import { FormProblem } from './FormProblem.tsx';
+import { FormProblem, useFormProblem } from './FormProblem.tsx';
 import { ownedGuns } from '../lib/gunStatus.ts';
 import { ScreenError } from './ScreenState.tsx';
 
@@ -113,7 +113,7 @@ export function MaintenanceForm({ gunId, id, onSaved, onCancel, onDirtyChange, o
   const [parts, setParts] = useState('');
   const [notes, setNotes] = useState('');
   const [confirming, setConfirming] = useState(false);
-  const [problem, setProblem] = useState('');
+  const { problem, attempt, block, clear } = useFormProblem();
   const [discarding, setDiscarding] = useState(false);
   // F-Universal-Guard: dirty tracks moves off the initial values.
   // AUDIT FIX (July 20 2026): wait for the async getOne load to populate
@@ -149,7 +149,8 @@ export function MaintenanceForm({ gunId, id, onSaved, onCancel, onDirtyChange, o
 
   async function persistForm(): Promise<boolean> {
     const p = saveProblem();
-    if (p) { setProblem(p); return false; }
+    if (p) { block(p); return false; }
+    clear();
     const fields = {
       date, firearmId: gunId, type,
       performedBy: performedBy.trim(), partsReplaced: parts.trim(), notes: notes.trim()
@@ -187,9 +188,9 @@ export function MaintenanceForm({ gunId, id, onSaved, onCancel, onDirtyChange, o
   }
 
   return (
-    <div className="screen">
-      <Navbar title={`${editing ? 'Edit Work' : 'Log Work'}${gunName ? ` — ${gunName}` : ''}`}>
-        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+    <div className="screen" onChange={clear}>
+      <Navbar title={`${editing ? 'Edit Work' : 'Log Work'}${gunName ? `: ${gunName}` : ''}`}>
+        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
       </Navbar>
       {discarding && (
@@ -198,8 +199,8 @@ export function MaintenanceForm({ gunId, id, onSaved, onCancel, onDirtyChange, o
           onClose={() => setDiscarding(false)}
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
-      <h1 className="large-title">{editing ? 'Edit Work' : 'Log Work'}{gunName ? ` — ${gunName}` : ''}</h1>
-      <FormProblem problem={problem} />
+      <h1 className="large-title">{editing ? 'Edit Work' : 'Log Work'}{gunName ? `: ${gunName}` : ''}</h1>
+      <FormProblem problem={problem} attempt={attempt} />
       <div className="card">
         <label className="field">What was done
           <select value={type} onChange={(e) => setType(e.target.value)}>
@@ -229,9 +230,9 @@ export function MaintenanceForm({ gunId, id, onSaved, onCancel, onDirtyChange, o
       </div>
       <button className="button" onClick={() => void save()}>{editing ? 'Save changes' : (type ? `Save ${maintLabel(type).toLowerCase()}` : 'Save work')}</button>
       {editing && (
-        <button className="button danger" style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
-          Delete Entry
-        </button>
+        <div className="form-delete-group">
+          <button className="button danger" onClick={() => setConfirming(true)}>Delete Entry</button>
+        </div>
       )}
       {confirming && (
         <ConfirmSheet

@@ -74,7 +74,7 @@ export function UspsaImport({ onCancel, onDone }: {
   return (
     <div className="screen">
       <Navbar title="Import USPSA Classifiers">
-        <button className="back-btn" onClick={onCancel}>‹ Cancel</button>
+        <button className="back-btn" onClick={onCancel}>Cancel</button>
         <span />
       </Navbar>
       <h1 className="large-title">Import USPSA Classifiers</h1>

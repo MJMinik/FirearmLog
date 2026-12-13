@@ -73,6 +73,8 @@ async function openTheCan(page: Page) {
   await gotoSection(page, 'Ammo');
   await page.getByText(BRAND, { exact: false }).first().click();
   await expect(page.getByRole('heading', { name: 'Edit Ammo' })).toBeVisible();
+  // The form fills its fields a moment after it opens; a person cannot type before that, so neither may the test.
+  await expect(page.getByLabel('Brand')).toHaveValue(new RegExp(BRAND.slice(0, 4), 'i'));
 }
 
 function bulletTypeSelect(page: Page) {

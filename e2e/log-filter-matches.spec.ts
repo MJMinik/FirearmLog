@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, barCancel } from './helpers';
 
 // F2a (stranger-test pilot, July 13 2026): the Log filter offers a "Matches"
 // chip and counts matches in "Showing X of Y" — so the LIST must actually show
@@ -138,11 +138,11 @@ test.describe('Log filter shows matches honestly (F2a)', () => {
     expect(shown).toBeGreaterThan(0);
     await expect(main.getByRole('button', { name: 'Search & Filter (1)' })).toBeVisible();
 
-    // Open the first session's detail, then come Back (the form's ‹ Cancel,
+    // Open the first session's detail, then come Back (the form's Cancel,
     // since nothing was edited).
     await rows.first().click();
-    await expect(main.getByRole('button', { name: '‹ Cancel' })).toBeVisible();
-    await main.getByRole('button', { name: '‹ Cancel' }).click();
+    await expect(barCancel(page)).toBeVisible();
+    await barCancel(page).click();
 
     // The restored Log screen still shows the SAME filter, immediately.
     await expect(main.getByRole('heading', { name: 'Matching entries' })).toBeVisible();

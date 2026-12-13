@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection } from './helpers';
+import { seedDemo, gotoTab, gotoSection, barCancel } from './helpers';
 
 // Batch 4a — validation & error display. These forms used to save empty/default
 // shells silently; now each blocks the save and explains why (a shared FormProblem).
@@ -7,6 +7,17 @@ import { seedDemo, gotoTab, gotoSection } from './helpers';
 //
 // Updated 2026-07-22: errors are now inline (inside the offending field block),
 // not top-of-screen. Assertions updated to the new inline location.
+
+/** Wait until the page has stopped scrolling (the same position on two looks 120 ms apart). */
+async function scrollSettled(page: import('@playwright/test').Page) {
+  let last = Number.NaN;
+  await expect.poll(async () => {
+    const y = await page.evaluate(() => window.scrollY);
+    const same = y === last; last = y;
+    await page.waitForTimeout(120);
+    return same;
+  }, { timeout: 8000 }).toBe(true);
+}
 
 test.describe('Form validation guards empty/default saves', () => {
   test('N3 — a new Skills Check needs at least one rated area', async ({ page }) => {
@@ -184,7 +195,7 @@ test.describe('Guard interplay — invalid dirty form still shows two-button Dis
     await page.getByLabel('Caliber').fill('9mm');
 
     // Tap Cancel — should show Discard Changes sheet (form is dirty)
-    await page.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
     // Sheet appears — proving the guard fired even though the form is invalid
     const sheet = page.getByRole('dialog', { name: 'Discard changes?' });
     await expect(sheet).toBeVisible();
@@ -334,4 +345,535 @@ test.describe('Previously-invisible error paths — must show a visible message'
     await expect(page.getByRole('heading', { name: 'New Gun' })).toBeVisible();
   });
 
+});
+
+// Prominent validation messages (owner, on iPhone: "Pick at least one gun." was
+// small regular red text). One shared look: body size, semibold, a leading
+// exclamation icon, and a danger outline on the thing in error.
+test.describe('Validation messages are easy to see', () => {
+  /** What a message looks like once painted, plus where the pinned bar ends. */
+  const look = (page: import('@playwright/test').Page, msg: import('@playwright/test').Locator) => msg.evaluate((el) => {
+    const probe = document.createElement('span');
+    probe.style.fontSize = 'var(--fs-body)';
+    document.body.appendChild(probe);
+    const bodySize = getComputedStyle(probe).fontSize;
+    probe.remove();
+    const cs = getComputedStyle(el);
+    const icon = el.querySelector('svg.problem-icon');
+    const bar = document.querySelector('.navbar') as HTMLElement | null;
+    return {
+      bodySize, size: cs.fontSize, weight: Number(cs.fontWeight),
+      icon: !!icon, iconHidden: icon?.getAttribute('aria-hidden') === 'true',
+      iconColor: icon ? getComputedStyle(icon).color : '',
+      textColor: cs.color,
+      top: el.getBoundingClientRect().top, barBottom: bar ? bar.getBoundingClientRect().bottom : 0,
+    };
+  });
+  const dangerDeep = (page: import('@playwright/test').Page) => page.evaluate(() => {
+    const p = document.createElement('span'); p.style.color = 'var(--danger-deep)'; document.body.appendChild(p);
+    const c = getComputedStyle(p).color; p.remove(); return c;
+  });
+  const outlineOf = (loc: import('@playwright/test').Locator) => loc.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { style: cs.outlineStyle, width: parseFloat(cs.outlineWidth), color: cs.outlineColor, radius: cs.borderTopLeftRadius };
+  });
+
+  test('Log Session: "Pick at least one gun." is body-size, semibold, has an icon, outlines the guns card, and lands below the bar', async ({ page }) => {
+    await seedDemo(page);
+    await gotoTab(page, 'Log');
+    await page.getByRole('main').getByRole('button', { name: '+ Log Session', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Log Session', exact: true })).toBeVisible();
+    // Scroll to the very bottom, then Save from the pinned bar (the owner's path).
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.locator('.navbar').getByRole('button', { name: 'Save', exact: true }).click();
+    const msg = page.locator('#session-guns-err');
+    await expect(msg).toBeVisible();
+    await expect(msg).toHaveText('Pick at least one gun.');
+    // Every validation message is an alert, group messages included.
+    await expect(msg).toHaveAttribute('role', 'alert');
+    await scrollSettled(page);
+    const l = await look(page, msg);
+    expect(l.size).toBe(l.bodySize);
+    expect(l.weight).toBeGreaterThanOrEqual(600);
+    expect(l.icon).toBe(true);
+    expect(l.iconHidden).toBe(true);
+    expect(l.top).toBeGreaterThanOrEqual(l.barBottom);
+    const card = page.getByTestId('session-guns-card');
+    const o = await outlineOf(card);
+    expect(o.style).toBe('solid');
+    expect(o.width).toBeGreaterThanOrEqual(1.5);
+    expect(o.color).toBe(await dangerDeep(page));
+    expect(o.radius).toBe('12px');
+  });
+
+  test('Gun form: the name error is body-size, semibold, has an icon, and the field is outlined', async ({ page }) => {
+    await seedDemo(page);
+    await gotoSection(page, 'Guns');
+    await page.getByRole('button', { name: '+ Add Gun' }).click();
+    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    const msg = page.locator('#gun-name-err');
+    await expect(msg).toBeVisible();
+    await scrollSettled(page);
+    const l = await look(page, msg);
+    expect(l.size).toBe(l.bodySize);
+    expect(l.weight).toBeGreaterThanOrEqual(600);
+    expect(l.icon).toBe(true);
+    expect(l.iconHidden).toBe(true);
+    expect(l.top).toBeGreaterThanOrEqual(l.barBottom);
+    const input = page.locator('#gun-name-input');
+    await expect(input).toHaveAttribute('aria-describedby', 'gun-name-err');
+    const border = await input.evaluate((el) => getComputedStyle(el).borderTopColor);
+    expect(border).toBe(await dangerDeep(page));
+    // A single field is outlined on the field itself, never on the whole card too.
+    const cardOutline = await outlineOf(page.locator('.card:has(#gun-name-input)'));
+    expect(cardOutline.style).toBe('none');
+  });
+
+  test('Skills Check sheet: the form-level message is body-size, semibold, with an icon', async ({ page }) => {
+    await seedDemo(page);
+    await gotoTab(page, 'Progress');
+    await page.getByRole('button', { name: '+ New Check' }).click();
+    await page.getByRole('button', { name: 'Save assessment' }).click();
+    const msg = page.getByRole('alert').filter({ hasText: 'Rate at least one area before saving.' });
+    await expect(msg).toBeVisible();
+    await scrollSettled(page);
+    const l = await look(page, msg);
+    expect(l.size).toBe(l.bodySize);
+    expect(l.weight).toBeGreaterThanOrEqual(600);
+    expect(l.icon).toBe(true);
+    expect(l.iconHidden).toBe(true);
+  });
+
+  test('A long message wraps at 320px without pushing the page sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await seedDemo(page);
+    await gotoSection(page, 'Guns');
+    await page.getByRole('button', { name: '+ Add Gun' }).click();
+    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    const msg = page.locator('#gun-name-err');
+    await expect(msg).toBeVisible();
+    const m = await msg.evaluate((el) => {
+      const svg = el.querySelector('svg')!.getBoundingClientRect();
+      const span = el.querySelector('span')!.getBoundingClientRect();
+      return { right: el.getBoundingClientRect().right, vw: document.documentElement.clientWidth, scrollW: document.documentElement.scrollWidth, svgTop: svg.top, spanTop: span.top, h: span.height };
+    });
+    expect(m.right).toBeLessThanOrEqual(m.vw);
+    expect(m.scrollW).toBeLessThanOrEqual(m.vw);
+    expect(m.h).toBeGreaterThan(30); // it really did wrap onto several lines
+    expect(Math.abs(m.svgTop - m.spanTop)).toBeLessThan(6); // icon rides the first line
+  });
+
+  test('Match form: a stage with a value that is not a number outlines THAT stage card, not the top card', async ({ page }) => {
+    await seedDemo(page);
+    // A number box cannot be typed into holding a non-number, so write the record the way an
+    // import could: stage 2 carries a time that is Infinity. IndexedDB keeps it as is.
+    await page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((res, rej) => { const o = indexedDB.open('firearmlog'); o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
+      const firearmId = await new Promise<string>((res) => { const r = db.transaction('firearms').objectStore('firearms').getAll(); r.onsuccess = () => res(String(r.result[0].id)); });
+      await new Promise<void>((res, rej) => {
+        const tx = db.transaction('matches', 'readwrite');
+        tx.objectStore('matches').put({ id: 'e2e-stage-err', date: '2026-08-02', name: 'Stage Error Match', matchType: 'USPSA Level 1 (club match)', division: 'Production', powerFactor: 'Minor', firearmId, scoringType: 'uspsa', totalRounds: null, matchPercent: null, divisionPlace: null, divisionOf: null, overallPlace: null, overallOf: null, notes: '',
+          stages: [{ number: 1, points: 80, time: 10, percent: null, notes: '' }, { number: 2, points: 80, time: Infinity, percent: null, notes: '' }, { number: 3, points: 80, time: 9, percent: null, notes: '' }] });
+        tx.oncomplete = () => { db.close(); res(); }; tx.onerror = () => rej(tx.error);
+      });
+    });
+    await page.reload();
+    await gotoTab(page, 'Compete');
+    await page.getByText('Stage Error Match').first().click();
+    await page.getByRole('button', { name: /Edit/ }).first().click();
+    await expect(page.getByLabel('What this match is called')).toHaveValue('Stage Error Match');
+    const cards = page.locator('[data-stage-card]');
+    await expect(cards).toHaveCount(3);
+    await page.getByRole('main').getByRole('button', { name: 'Save', exact: true }).click();
+    const msg = page.locator('#match-stage-err-1');
+    await expect(msg).toHaveText("Stage 2 has a value that isn't a plain number.");
+    await expect(cards.nth(1)).toHaveClass(/problem-group/);
+    expect((await outlineOf(cards.nth(1))).style).toBe('solid');
+    expect((await outlineOf(cards.nth(0))).style).toBe('none');
+    expect((await outlineOf(cards.nth(2))).style).toBe('none');
+    const top = page.getByRole('main').locator('.card').filter({ has: page.getByLabel('What this match is called') });
+    expect((await outlineOf(top)).style, 'the top card is not outlined').toBe('none');
+    await scrollSettled(page);
+    const l = await look(page, msg);
+    expect(l.icon).toBe(true);
+    expect(l.top).toBeGreaterThanOrEqual(l.barBottom);
+  });
+});
+
+// A blocked Save tapped from the pinned bar must leave the whole message visible: below the
+// bar (and the sample banner above it) and above the tab bar, at every phone size and text size.
+test.describe('A blocked save shows its whole message in the visible band', () => {
+  type Pg = import('@playwright/test').Page;
+  const seedBadStage = (page: Pg) => page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((res, rej) => { const o = indexedDB.open('firearmlog'); o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
+    const firearmId = await new Promise<string>((res) => { const r = db.transaction('firearms').objectStore('firearms').getAll(); r.onsuccess = () => res(String(r.result[0].id)); });
+    await new Promise<void>((res, rej) => {
+      const tx = db.transaction('matches', 'readwrite');
+      tx.objectStore('matches').put({ id: 'e2e-band-match', date: '2026-08-02', name: 'Band Stage Match', matchType: 'USPSA Level 1 (club match)', division: 'Production', powerFactor: 'Minor', firearmId, scoringType: 'uspsa', totalRounds: null, matchPercent: null, divisionPlace: null, divisionOf: null, overallPlace: null, overallOf: null, notes: '',
+        stages: [{ number: 1, points: 80, time: 10, percent: null, notes: '' }, { number: 2, points: 80, time: Infinity, percent: null, notes: '' }, { number: 3, points: 80, time: 9, percent: null, notes: '' }] });
+      tx.oncomplete = () => { db.close(); res(); }; tx.onerror = () => rej(tx.error);
+    });
+  });
+
+  const FORMS: { name: string; msg: string; overlay?: boolean; prep?: (p: Pg) => Promise<void>; reach: (p: Pg) => Promise<void> }[] = [
+    { name: 'Log Session', msg: '#session-guns-err',
+      reach: async (p) => { await gotoTab(p, 'Log'); await p.getByRole('main').getByRole('button', { name: '+ Log Session', exact: true }).click(); await expect(p.getByRole('heading', { name: 'Log Session', exact: true })).toBeVisible(); } },
+    { name: 'Log Match (empty)', msg: '#match-group-err',
+      reach: async (p) => { await gotoTab(p, 'Compete'); await p.getByRole('button', { name: '+ Log Match' }).click(); await expect(p.getByRole('heading', { name: 'Log Match' })).toBeVisible(); } },
+    { name: 'Edit Match (bad stage)', msg: '#match-stage-err-1', prep: seedBadStage,
+      reach: async (p) => { await gotoTab(p, 'Compete'); await p.getByText('Band Stage Match').first().click(); await p.getByRole('button', { name: /Edit/ }).first().click(); await expect(p.getByLabel('What this match is called')).toHaveValue('Band Stage Match'); } },
+    { name: 'Add Ammo', msg: '#ammo-group-err',
+      reach: async (p) => { await gotoSection(p, 'Ammo'); await p.getByRole('button', { name: '+ Add Ammo' }).click(); await expect(p.getByRole('heading', { name: 'Add Ammo' })).toBeVisible(); await p.getByLabel('Caliber').fill(''); } },
+    { name: 'New Gun', msg: '#gun-name-err',
+      reach: async (p) => { await gotoSection(p, 'Guns'); await p.getByRole('button', { name: '+ Add Gun' }).click(); await expect(p.getByRole('heading', { name: 'New Gun' })).toBeVisible(); } },
+    { name: 'New Drill (overlay)', msg: '#drill-name-err', overlay: true,
+      reach: async (p) => {
+        await gotoTab(p, 'Log'); await p.getByRole('main').getByRole('button', { name: '+ Log Session', exact: true }).click();
+        await p.getByRole('button', { name: 'Shadow Systems DR920' }).first().click();
+        await p.getByRole('button', { name: '+ Add Drill' }).first().click();
+        const sheet = p.getByRole('dialog', { name: 'Pick Drills' });
+        await sheet.getByRole('button', { name: '+ New drill' }).click();
+        await sheet.getByRole('button', { name: 'More options / full editor' }).click();
+        await expect(p.locator('.screen-overlay').getByRole('heading', { name: 'New Drill' })).toBeVisible();
+      } },
+  ];
+
+  const SIZES = [[320, 568], [375, 667], [390, 844]] as const;
+
+  for (const f of FORMS) {
+    test(`${f.name}: the message lands between the bar and the tab bar at 320, 375, 390, at 100% and 200% text, with and without the banner`, async ({ page }) => {
+      test.setTimeout(280_000);
+      await seedDemo(page);
+      if (f.prep) await f.prep(page);
+      for (const [w, h] of SIZES) {
+        for (const big of [false, true]) {
+          for (const banner of [true, false]) {
+            await page.setViewportSize({ width: w, height: h });
+            await page.evaluate(({ big, banner }) => {
+              document.documentElement.style.fontSize = big ? '200%' : '';
+              let st = document.getElementById('no-banner-style');
+              if (!banner && !st) { st = document.createElement('style'); st.id = 'no-banner-style'; st.textContent = '.sample-banner{display:none !important}'; document.head.appendChild(st); }
+              if (banner && st) st.remove();
+            }, { big, banner });
+            await f.reach(page);
+            const scrollerSel = f.overlay ? '.screen-overlay' : 'html';
+            await page.evaluate((sel) => { const el = sel === 'html' ? document.scrollingElement! : document.querySelector(sel)!; el.scrollTop = el.scrollHeight; }, scrollerSel);
+            const scope = f.overlay ? page.locator('.screen-overlay') : page.locator('main');
+            await scope.locator('.navbar').getByRole('button', { name: 'Save', exact: true }).click();
+            const msg = page.locator(f.msg);
+            await expect(msg).toBeVisible();
+            // Wait for the scroll to settle: the position is the same on two looks 120 ms apart.
+            let last = Number.NaN;
+            await expect.poll(async () => {
+              const y = await page.evaluate((sel) => (sel === 'html' ? document.scrollingElement! : document.querySelector(sel)!).scrollTop, scrollerSel);
+              const same = y === last; last = y; await page.waitForTimeout(120); return same;
+            }, { timeout: 8000 }).toBe(true);
+            const m = await msg.evaluate((el) => {
+              const bar = (el.closest('.screen') ?? document).querySelector('.navbar')!.getBoundingClientRect();
+              const tabs = document.querySelector('nav.tabbar')?.getBoundingClientRect();
+              const horizontal = !!tabs && tabs.width > window.innerWidth * 0.8 && tabs.top > window.innerHeight / 2;
+              const r = el.getBoundingClientRect();
+              return { top: r.top, bottom: r.bottom, barBottom: bar.bottom, floor: el.closest('.screen-overlay') ? window.innerHeight : horizontal ? tabs!.top : window.innerHeight };
+            });
+            const tag = `${f.name} ${w}x${h}${big ? ' @200%' : ''}${banner ? ' +banner' : ''}`;
+            expect(m.top, `${tag}: message top ${Math.round(m.top)} vs bar bottom ${Math.round(m.barBottom)}`).toBeGreaterThanOrEqual(m.barBottom - 0.5);
+            const fits = m.bottom - m.top <= m.floor - m.barBottom - 16; // a message taller than the visible band cannot fit: then its first lines must at least be clear of the bar
+            if (fits) expect(m.bottom, `${tag}: message bottom ${Math.round(m.bottom)} vs floor ${Math.round(m.floor)}`).toBeLessThanOrEqual(m.floor + 0.5);
+            await page.reload();
+          }
+        }
+      }
+    });
+  }
+});
+
+// After a blocked save, focus lands on the thing in error: a single control the shooter can fix, or else the
+// group container itself. It must NEVER land on a button, link or toggle (a press would activate it).
+// ---- review pass 3: ONE rule for every form ---------------------------------------------------
+//   * the problem is the form's own state; a blocked Save sets a NEW problem (attempt + 1), a good Save clears it;
+//   * every message is role="alert"; a repeat blocked Save remounts it, so it is announced again;
+//   * focus moves only to a single input, select or textarea in error; otherwise it stays on Save.
+type Pg = import('@playwright/test').Page;
+const barSave = (p: Pg) => p.locator('.navbar').getByRole('button', { name: 'Save', exact: true }).first();
+const addBtn = (p: Pg, name: string) => p.getByRole('main').getByRole('button', { name, exact: true }).first().click();
+const main = (p: Pg) => p.getByRole('main');
+const toBottom = (p: Pg) => p.evaluate(() => { document.scrollingElement!.scrollTop = document.scrollingElement!.scrollHeight; });
+const gapBelowBar = (p: Pg, sel: string) => p.locator(sel).first().evaluate((el) => {
+  const bar = (el.closest('.screen') ?? document).querySelector('.navbar')!.getBoundingClientRect();
+  return Math.round(el.getBoundingClientRect().top - bar.bottom);
+});
+/** Which validation messages exist right now. */
+const alerts = (p: Pg) => p.evaluate(() => [...document.querySelectorAll('.form-problem, .field-error')]
+  .filter((e) => e.getAttribute('role') === 'alert').map((e) => e.textContent ?? ''));
+
+/** Fix a suggestion field the way a shooter on a phone often does: tap a suggestion. That sets the value without
+ *  a typing event, so only the form's own save path can know the old message is out of date. */
+async function tapSuggestion(p: Pg, label: RegExp, fallback: string) {
+  const input = p.locator('label.suggest-anchor').filter({ hasText: label }).locator('input').first();
+  await input.focus();
+  const row = p.locator('.suggest-row').first();
+  if (await row.count()) await row.click(); else await input.fill(fallback);
+  await expect(input).not.toHaveValue('');
+}
+
+const FORM_LEVEL: { name: string; msg: RegExp; fix: (p: Pg) => Promise<void>; reach: (p: Pg) => Promise<void> }[] = [
+  { name: 'Classifier', msg: /classifier code/, fix: (p) => main(p).getByLabel(/^Classifier code|^Code/).first().fill('23-01'), reach: async (p) => { await gotoTab(p, 'Compete'); await addBtn(p, '+ Log Classifier'); } },
+  { name: 'Optic', msg: /make or model/, fix: (p) => tapSuggestion(p, /^Make/, 'Holosun'), reach: async (p) => { await gotoSection(p, 'Optics'); await addBtn(p, '+ Add Optic'); } },
+  { name: 'Part', msg: /Name the part/, fix: (p) => tapSuggestion(p, /^Part name/, 'Extractor'), reach: async (p) => { await gotoSection(p, 'Parts'); await addBtn(p, '+ Add Part'); } },
+  { name: 'Purchase', msg: /Name the item/, fix: (p) => main(p).getByLabel(/^Item/).first().fill('Match belt'), reach: async (p) => { await gotoSection(p, 'Costs & Purchases'); await addBtn(p, '+ Add Purchase'); } },
+  { name: 'Magazine', msg: /./, fix: (p) => main(p).getByLabel(/^Label|^Name/).first().fill('Test mag'), reach: async (p) => { await gotoSection(p, 'Magazines'); await addBtn(p, '+ Add Magazine'); } },
+  { name: 'Parts change', msg: /./, fix: async () => {}, reach: async (p) => { await gotoSection(p, 'Magazines'); await addBtn(p, 'Log a parts change'); } },
+  { name: 'Reminder', msg: /short title/, fix: async (p) => { await main(p).getByLabel(/^Title|^What/).first().fill('Check springs'); await main(p).locator('input[type="date"]').first().fill('2027-01-01'); }, reach: async (p) => { await gotoSection(p, 'Reminders'); await main(p).getByRole('button', { name: /^\+ Add (reminder|your own)$/ }).first().click(); } },
+  { name: 'Maintenance', msg: /Choose what was done/, fix: async () => {}, reach: async (p) => { await gotoSection(p, 'Gun Maintenance'); await addBtn(p, '+ Log Work'); } },
+];
+const FIELD_LEVEL: { name: string; msg: string; fix: (p: Pg) => Promise<void>; reach: (p: Pg) => Promise<void> }[] = [
+  { name: 'Gun', msg: '#gun-name-err', fix: (p) => p.getByLabel('What this Gun is called').fill('Fix Gun'), reach: async (p) => { await gotoSection(p, 'Guns'); await addBtn(p, '+ Add Gun'); } },
+  { name: 'Log Session', msg: '#session-guns-err', fix: async (p) => { await p.getByTestId('session-guns-card').locator('button.gun-toggle').first().click(); await p.getByTestId('session-guns-card').getByRole('spinbutton').first().fill('20'); }, reach: async (p) => { await gotoTab(p, 'Log'); await addBtn(p, '+ Log Session'); } },
+  { name: 'Ammo', msg: '#ammo-group-err', fix: (p) => p.getByLabel('Brand').fill('Blazer'), reach: async (p) => { await gotoSection(p, 'Ammo'); await addBtn(p, '+ Add Ammo'); await p.getByLabel('Caliber').fill(''); } },
+];
+
+test.describe('A repeat blocked save shows a NEW message, below the bar, on every form', () => {
+  for (const f of [...FORM_LEVEL.map((x) => ({ ...x, sel: '.form-problem' })), ...FIELD_LEVEL.map((x) => ({ ...x, sel: x.msg }))]) {
+    test(`${f.name}: blocked, scroll to the bottom, blocked again unchanged: a new alert element, fully below the bar`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await seedDemo(page);
+      await f.reach(page);
+      await barSave(page).click();
+      const msg = page.locator(f.sel).first();
+      await expect(msg).toBeVisible();
+      await expect(msg).toHaveAttribute('role', 'alert');
+      await scrollSettled(page);
+      expect(await gapBelowBar(page, f.sel)).toBeGreaterThanOrEqual(0);
+      // Mark THIS element; the repeat must replace it with a new one (a new element is announced again).
+      await msg.evaluate((el) => { (el as HTMLElement & { oldOne?: boolean }).oldOne = true; });
+      await toBottom(page);
+      await barSave(page).click();
+      await expect.poll(() => page.locator(f.sel).first().evaluate((el) => !(el as HTMLElement & { oldOne?: boolean }).oldOne), { message: 'the message is a new element' }).toBe(true);
+      await scrollSettled(page);
+      expect(await page.locator(f.sel).count()).toBe(1);
+      expect(await gapBelowBar(page, f.sel), 'the message is back below the bar').toBeGreaterThanOrEqual(0);
+    });
+  }
+});
+
+test.describe('Fixing the problem and saving: the record is saved and no stale alert appears', () => {
+  for (const f of [...FORM_LEVEL.filter((x) => !['Parts change', 'Maintenance', 'Magazine'].includes(x.name)).map((x) => ({ ...x, sel: '.form-problem' })), ...FIELD_LEVEL.filter((x) => x.name !== 'Ammo').map((x) => ({ ...x, sel: x.msg }))]) {
+    test(`${f.name}: blocked, fixed, Save: the form closes and no validation alert exists after the second press`, async ({ page }) => {
+      await seedDemo(page);
+      await f.reach(page);
+      await barSave(page).click();
+      await expect(page.locator(f.sel).first()).toBeVisible();
+      await f.fix(page);
+      // Anything with role="alert" that is ever added, or still standing, after the second press is a failure.
+      await page.evaluate(() => {
+        const w = window as unknown as { __added: number };
+        w.__added = 0;
+        new MutationObserver((l) => { for (const m of l) m.addedNodes.forEach((n) => {
+          if (n instanceof Element && (n.matches('[role="alert"]') || n.querySelector('[role="alert"]'))) w.__added++;
+        }); }).observe(document.body, { childList: true, subtree: true });
+        // And a look right after the press (React has rendered by then, the save has not finished): is a message standing?
+        w.__standing = 0;
+        document.addEventListener('click', () => { setTimeout(() => { w.__standing += document.querySelectorAll('.form-problem[role="alert"], .field-error[role="alert"]').length; }, 0); }, { capture: true, once: true });
+      });
+      await barSave(page).click();
+      await expect(page.locator('.navbar').getByRole('button', { name: 'Save', exact: true })).toHaveCount(0, { timeout: 10_000 });
+      expect(await alerts(page)).toEqual([]);
+      expect(await page.evaluate(() => (window as unknown as { __added: number }).__added)).toBe(0);
+      expect(await page.evaluate(() => (window as unknown as { __standing: number }).__standing), 'a stale message was still standing during the good save').toBe(0);
+    });
+  }
+});
+
+test.describe('Editing a form-level form clears its message; a still-blocked Save brings it back', () => {
+  for (const f of FORM_LEVEL) {
+    test(`${f.name}: blocked, edit a field: message gone; Save again still blocked: message back`, async ({ page }) => {
+      await seedDemo(page);
+      await f.reach(page);
+      await barSave(page).click();
+      await expect(page.locator('.form-problem[role="alert"]')).toHaveCount(1);
+      // Notes (or any free-text box that does not fix the problem) is edited.
+      const box = main(page).locator('textarea').first();
+      if (await box.count()) await box.fill('edited'); else await main(page).locator('input[type="text"], input:not([type])').last().fill('edited');
+      await expect(page.locator('.form-problem')).toHaveCount(0);
+      await barSave(page).click();
+      await expect(page.locator('.form-problem[role="alert"]')).toHaveCount(1);
+    });
+  }
+});
+
+test.describe('Focus moves only to one input, select or textarea; otherwise it stays on Save', () => {
+  const badStage = (page: Pg) => page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((res, rej) => { const o = indexedDB.open('firearmlog'); o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
+    const firearmId = await new Promise<string>((res) => { const r = db.transaction('firearms').objectStore('firearms').getAll(); r.onsuccess = () => res(String(r.result[0].id)); });
+    await new Promise<void>((res, rej) => {
+      const tx = db.transaction('matches', 'readwrite');
+      tx.objectStore('matches').put({ id: 'e2e-focus-match', date: '2026-08-02', name: 'Focus Stage Match', matchType: 'USPSA Level 1 (club match)', division: 'Production', powerFactor: 'Minor', firearmId, scoringType: 'uspsa', totalRounds: null, matchPercent: null, divisionPlace: null, divisionOf: null, overallPlace: null, overallOf: null, notes: '',
+        stages: [{ number: 1, points: 80, time: 10, percent: null, notes: '' }, { number: 2, points: 80, time: Infinity, percent: null, notes: '' }] });
+      tx.oncomplete = () => { db.close(); res(); }; tx.onerror = () => rej(tx.error);
+    });
+  });
+  const gunCard = (p: Pg) => p.getByTestId('session-guns-card');
+  const pickGun = async (p: Pg, rounds: string) => { await gunCard(p).locator('button.gun-toggle').first().click(); await gunCard(p).getByRole('spinbutton').first().fill(rounds); };
+  const SERVED: { name: string; msg: string; to: 'input' | 'save'; reach: (p: Pg) => Promise<void> }[] = [
+    { name: 'Log Session: no gun', msg: '#session-guns-err', to: 'save', reach: async (p) => { await gotoTab(p, 'Log'); await addBtn(p, '+ Log Session'); } },
+    { name: 'Log Session: blank rounds for a gun', msg: '#session-guns-err', to: 'input', reach: async (p) => { await gotoTab(p, 'Log'); await addBtn(p, '+ Log Session'); await gunCard(p).locator('button.gun-toggle').first().click(); } },
+    { name: 'Log Session: magazine split that does not add up', msg: '#session-mags-err', to: 'save', reach: async (p) => {
+      await gotoTab(p, 'Log'); await addBtn(p, '+ Log Session');
+      await p.getByRole('button', { name: 'Shadow Systems DR920' }).click();
+      await p.getByLabel('Rounds for Shadow Systems DR920').fill('100');
+      await p.locator('.session-mags .checklist-disclosure').click();
+      for (const l of ['DR9-1', 'DR9-2', 'DR9-3', 'DR9-4']) { const b = p.locator('button.gun-toggle', { hasText: l }); const on = (await b.getAttribute('aria-pressed')) === 'true'; if (on !== ['DR9-1', 'DR9-2'].includes(l)) await b.click(); }
+      await p.getByLabel('Rounds through DR9-1 with Shadow Systems DR920').fill('80');
+    } },
+    { name: 'Log Session: a drill with a bad number', msg: '#session-drills-err', to: 'save', reach: async (p) => {
+      await gotoTab(p, 'Log'); await addBtn(p, '+ Log Session'); await pickGun(p, '30');
+      await p.getByRole('button', { name: '+ Add Drill' }).click(); await p.locator('.drill-pick-row').first().click(); await p.getByRole('button', { name: /Add 1 Drill/ }).click();
+      const t = p.locator('.drill-edit').first().getByLabel('Time (s)');
+      await t.evaluate((el) => { (el as HTMLInputElement).type = 'text'; }); await t.fill('abc');
+    } },
+    { name: 'Log Session: ammo with a bad number', msg: '#session-ammo-err', to: 'save', reach: async (p) => {
+      await gotoTab(p, 'Log'); await addBtn(p, '+ Log Session'); await pickGun(p, '30');
+      await p.getByRole('button', { name: '+ Add Ammo' }).click();
+      const r = p.getByLabel('Rounds of ammo 1');
+      await r.evaluate((el) => { (el as HTMLInputElement).type = 'text'; }); await r.fill('abc');
+    } },
+    { name: 'Log Match: empty', msg: '#match-group-err', to: 'save', reach: async (p) => { await gotoTab(p, 'Compete'); await p.getByRole('button', { name: '+ Log Match' }).click(); } },
+    { name: 'Edit Match: bad stage', msg: '#match-stage-err-1', to: 'save', reach: async (p) => { await badStage(p); await gotoTab(p, 'Compete'); await p.getByText('Focus Stage Match').first().click(); await p.getByRole('button', { name: /Edit/ }).first().click(); await expect(p.getByLabel('What this match is called')).toHaveValue('Focus Stage Match'); } },
+    { name: 'Add Ammo: no brand or caliber', msg: '#ammo-group-err', to: 'save', reach: async (p) => { await gotoSection(p, 'Ammo'); await p.getByRole('button', { name: '+ Add Ammo' }).click(); await p.getByLabel('Caliber').fill(''); } },
+    { name: 'New Gun: no name', msg: '#gun-name-err', to: 'input', reach: async (p) => { await gotoSection(p, 'Guns'); await p.getByRole('button', { name: '+ Add Gun' }).click(); } },
+    { name: 'New Guide: no name', msg: '#reference-name-err', to: 'input', reach: async (p) => { await gotoSection(p, 'Care Guides'); await p.getByRole('button', { name: '+ Create Your Own Guide' }).click(); } },
+    { name: 'New Drill: no gun type', msg: '#drill-cats-err', to: 'save', reach: async (p) => { await gotoSection(p, 'Drills'); await p.getByRole('button', { name: '+ Add Drill', exact: true }).click(); await p.getByLabel(/What this Drill is called/).fill('Focus drill'); for (const b of await p.locator('button.gun-toggle.on').all()) await b.click(); } },
+  ];
+  for (const f of SERVED) {
+    test(`${f.name}: the message is an alert and focus ${f.to === 'input' ? 'is on the one input in error' : 'stays on Save'}`, async ({ page }) => {
+      await seedDemo(page);
+      await f.reach(page);
+      await barSave(page).click();
+      const msg = page.locator(f.msg);
+      await expect(msg).toBeVisible();
+      await expect(msg).toHaveAttribute('role', 'alert');
+      await scrollSettled(page);
+      const a = await page.evaluate(() => {
+        const e = document.activeElement as HTMLElement;
+        return { tag: e.tagName, isBar: !!e.closest('.navbar'), invalid: e.getAttribute('aria-invalid'), described: e.getAttribute('aria-describedby') ?? '' };
+      });
+      expect(['DIV', 'BODY', 'SECTION', 'A', 'SUMMARY']).not.toContain(a.tag);
+      if (f.to === 'input') {
+        expect(['INPUT', 'SELECT', 'TEXTAREA']).toContain(a.tag);
+        expect(a.invalid).toBe('true');
+        expect(a.described.split(' ')).toContain(f.msg.slice(1));
+      } else {
+        expect(a.isBar, `focus is on ${a.tag}, not the Save the shooter pressed`).toBe(true);
+      }
+    });
+  }
+
+  test('a bad stage: Space then Enter after a blocked save do not remove the stage', async ({ page }) => {
+    await seedDemo(page);
+    await SERVED[6].reach(page);
+    const cards = page.locator('[data-stage-card]');
+    await expect(cards).toHaveCount(2);
+    await barSave(page).click();
+    await expect(page.locator('#match-stage-err-1')).toBeVisible();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Enter');
+    await expect(cards).toHaveCount(2);
+  });
+
+  test('Log Session "+ Add Set" with no gun: the message is shown and focus never lands on the Hide/Show toggle', async ({ page }) => {
+    await seedDemo(page);
+    await SERVED[0].reach(page);
+    await page.getByRole('button', { name: 'Add a timed-skills set' }).click();
+    await page.getByRole('button', { name: '+ Add Set' }).click();
+    await expect(page.locator('#session-guns-err')).toBeVisible();
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute('aria-expanded'))).toBeNull();
+  });
+
+  test('Gun: a bad value under "More details", collapsed again, still reveals its message on Save', async ({ page }) => {
+    await seedDemo(page);
+    await gotoSection(page, 'Guns');
+    await page.getByRole('button', { name: '+ Add Gun' }).click();
+    await page.getByLabel('What this Gun is called').fill('Reveal Test');
+    const more = page.getByRole('button', { name: 'More details' });
+    await more.click();
+    await page.locator('#gun-startcount-input').fill('-5');
+    await more.click();
+    await expect(page.locator('#gun-startcount-input')).toHaveCount(0);
+    await barSave(page).click();
+    await expect(page.locator('#gun-startcount-err')).toBeVisible();
+    await expect(page.locator('#gun-startcount-input')).toBeFocused();
+  });
+
+  test('Log Session: a bad Range fee under a collapsed section still reveals its message on Save', async ({ page }) => {
+    await seedDemo(page);
+    await SERVED[0].reach(page);
+    await page.getByTestId('session-guns-card').getByRole('button').filter({ hasText: /CZ Shadow 2|Glock 19/ }).first().click();
+    const reveal = page.getByRole('button', { name: 'Range fee' });
+    await reveal.click();
+    await page.getByLabel(/Rounds for/).first().fill('10');
+    await page.locator('#session-rangefee-input').fill('-1');
+    await reveal.click();
+    await barSave(page).click();
+    await expect(page.locator('#session-rangefee-err')).toBeVisible();
+  });
+});
+
+test.describe('Import screens keep their behaviour: a second blocked press still shows the message', () => {
+  test('Add Goal (Progress): a blank goal, blocked twice, shows the message both times', async ({ page }) => {
+    await seedDemo(page);
+    await gotoTab(page, 'Progress');
+    await page.getByRole('button', { name: '+ Add Goal' }).click();
+    const add = page.getByRole('button', { name: 'Add Goal', exact: true });
+    await add.click();
+    await expect(page.locator('.form-problem[role="alert"]')).toContainText('Enter the goal before saving.');
+    await add.click();
+    await expect(page.locator('.form-problem[role="alert"]')).toContainText('Enter the goal before saving.');
+  });
+
+  test('PractiScore "Save match": no date, blocked twice (with a field changed in between), shows the message both times', async ({ page }) => {
+    await seedDemo(page);
+    await gotoTab(page, 'Compete');
+    const m = page.getByRole('main');
+    await m.getByRole('button', { name: 'Import…' }).click();
+    await page.getByRole('dialog', { name: 'Import' }).getByRole('button', { name: 'Import from PractiScore' }).click();
+    await m.getByRole('button', { name: 'Try the sample' }).click();
+    await m.getByRole('button', { name: 'Read results' }).click();
+    await m.getByRole('button', { name: 'Chris Calder' }).click();
+    await m.locator('input[type="date"]').first().fill('');
+    const save = m.getByRole('button', { name: 'Save match' });
+    await save.click();
+    await expect(m.locator('.form-problem[role="alert"]')).toContainText('Pick the match date.');
+    await m.getByLabel('Which gun did you shoot?').selectOption({ index: 1 });
+    await save.click();
+    await expect(m.locator('.form-problem[role="alert"]')).toContainText('Pick the match date.');
+  });
+});
+
+test.describe('Tab from a field with a suggestion list lands on a real control with a visible ring', () => {
+  const FIELDS: { name: string; label: string; reach: (p: Pg) => Promise<void> }[] = [
+    { name: 'Session Where', label: 'Where', reach: async (p) => { await gotoTab(p, 'Log'); await addBtn(p, '+ Log Session'); } },
+    { name: 'Ammo Brand', label: 'Brand', reach: async (p) => { await gotoSection(p, 'Ammo'); await p.getByRole('button', { name: '+ Add Ammo' }).click(); } },
+    { name: 'Optic Make', label: 'Make', reach: async (p) => { await gotoSection(p, 'Optics'); await p.getByRole('button', { name: '+ Add Optic', exact: true }).click(); } },
+    { name: 'Part name', label: 'Part name', reach: async (p) => { await gotoSection(p, 'Parts'); await p.getByRole('button', { name: '+ Add Part', exact: true }).click(); } },
+  ];
+  for (const f of FIELDS) {
+    test(`${f.name}: with the list closed and open, Tab never drops focus on the page`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await seedDemo(page);
+      await f.reach(page);
+      const input = page.locator('label.suggest-anchor').filter({ hasText: new RegExp(`^${f.label}`) }).locator('input').first();
+      for (const typed of [false, true]) {
+        await input.focus();
+        if (typed) await input.fill('S');
+        await page.keyboard.press('Tab');
+        const a = await page.evaluate(() => {
+          const e = document.activeElement as HTMLElement;
+          return { tag: e.tagName, row: !!e.closest('.suggest-row'), ring: e.matches(':focus-visible') };
+        });
+        expect(a.tag, `${f.name} typed=${typed}: focus fell to the page`).not.toBe('BODY');
+        expect(a.row).toBe(false);
+        expect(a.ring, `${f.name} typed=${typed}: no visible focus ring`).toBe(true);
+      }
+    });
+  }
 });

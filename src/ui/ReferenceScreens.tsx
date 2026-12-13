@@ -17,7 +17,8 @@ import { useDirtyTracker } from './useDirtyTracker.ts';
 import { ScreenError } from './ScreenState.tsx';
 import { noAutofillProps } from './SuggestField.tsx';
 import { InfoTip } from './InfoTip.tsx';
-import { FieldProblem, type SaveProblem } from './FieldProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { revealProblem } from './revealProblem.ts';
 
 export function ReferenceList({ refreshKey, onBack, openDetail, openForm }: {
   refreshKey: number; onBack: () => void;
@@ -269,17 +270,15 @@ export function ReferenceForm({ id, copyFrom, onSaved, onCancel, onDirtyChange, 
   async function persistForm(): Promise<string | null> {
     const p = saveProblem();
     if (p) {
-      setProblem(p);
+      setProblem((prev) => blocked(prev, p));
       const target =
         p.field === 'name' ? nameFieldRef.current :
         p.field === 'recoilSpring' ? recoilSpringFieldRef.current :
         deepCleanFieldRef.current;
-      setTimeout(() => {
-        target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        target?.focus();
-      }, 0);
+      revealProblem(`reference-${p.field.toLowerCase()}-err`, { focus: target });
       return null;
     }
+    setProblem(null);
     const dc = Number(deepClean);
     const rs = recoilSpring.trim() === '' ? null : Number(recoilSpring);
     const linkList = links.split('\n').map((l) => l.trim()).filter(Boolean)
@@ -330,7 +329,7 @@ export function ReferenceForm({ id, copyFrom, onSaved, onCancel, onDirtyChange, 
   return (
     <div className="screen">
       <Navbar title={original ? 'Edit Guide' : 'New Guide'}>
-        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
       </Navbar>
       {discarding && (
@@ -352,8 +351,8 @@ export function ReferenceForm({ id, copyFrom, onSaved, onCancel, onDirtyChange, 
             aria-invalid={problem?.field === 'name' || undefined}
             aria-describedby={problem?.field === 'name' ? 'reference-name-err' : undefined}
             {...noAutofillProps} name="flog-ref" />
-          <FieldProblem id="reference-name-err" problem={problem} field="name" />
         </label>
+        <FieldProblem id="reference-name-err" problem={problem} field="name" />
         <label className="field">Gun type
           <select value={category} onChange={(e) => setCategory(e.target.value as GunCategory)}>
             {GUN_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -368,8 +367,8 @@ export function ReferenceForm({ id, copyFrom, onSaved, onCancel, onDirtyChange, 
             onChange={(e) => { setDeepClean(e.target.value); if (problem?.field === 'deepClean') setProblem(null); }}
             aria-invalid={problem?.field === 'deepClean' || undefined}
             aria-describedby={problem?.field === 'deepClean' ? 'reference-deepclean-err' : undefined} />
-          <FieldProblem id="reference-deepclean-err" problem={problem} field="deepClean" />
         </label>
+        <FieldProblem id="reference-deepclean-err" problem={problem} field="deepClean" />
         <label className={`field${problem?.field === 'recoilSpring' ? ' invalid' : ''}`}>Recoil spring every … rounds (blank if not tracked)
           <input
             ref={recoilSpringFieldRef}
@@ -379,8 +378,8 @@ export function ReferenceForm({ id, copyFrom, onSaved, onCancel, onDirtyChange, 
             onChange={(e) => { setRecoilSpring(e.target.value); if (problem?.field === 'recoilSpring') setProblem(null); }}
             aria-invalid={problem?.field === 'recoilSpring' || undefined}
             aria-describedby={problem?.field === 'recoilSpring' ? 'reference-recoilspring-err' : undefined} />
-          <FieldProblem id="reference-recoilspring-err" problem={problem} field="recoilSpring" />
         </label>
+        <FieldProblem id="reference-recoilspring-err" problem={problem} field="recoilSpring" />
         <label className="field">Cleaning checklist (one step per line)
           <textarea rows={5} value={checklist} onChange={(e) => setChecklist(e.target.value)}
             placeholder={'Field strip and wipe the rails\nOil the barrel and slide\nCheck screws'} />

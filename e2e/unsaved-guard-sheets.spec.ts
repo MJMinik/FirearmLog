@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoSection, gotoTab } from './helpers';
+import { seedDemo, gotoSection, gotoTab, barCancel } from './helpers';
 
 // Feature 1 — universal unsaved-changes guard on SHEET-hosted forms.
 // Policy (Michael, July 20 2026): every dismiss gesture on a form sheet — a
@@ -112,31 +112,31 @@ test.describe('Feature 2 — photo lightbox opens/closes', () => {
 test.describe('Screen-form guard newly wired for gear forms', () => {
   // Feature 1 also wired the smaller gear forms (GunForm, AmmoForm, etc.) into
   // App's shared discard guard. GunForm is the representative smoke here: a
-  // typed name marks it dirty, the ‹ Cancel button asks first, browser Back
+  // typed name marks it dirty, the Cancel button asks first, browser Back
   // asks first, a pristine form leaves silently.
-  test('a dirty New Gun form guards ‹ Cancel; pristine leaves silently', async ({ page }) => {
+  test('a dirty New Gun form guards Cancel; pristine leaves silently', async ({ page }) => {
     await seedDemo(page);
     await gotoSection(page, 'Guns');
     await page.getByRole('main').getByRole('button', { name: '+ Add Gun' }).click();
     await expect(page.getByRole('heading', { name: 'New Gun' })).toBeVisible();
 
-    // Pristine: ‹ Cancel leaves instantly.
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    // Pristine: Cancel leaves instantly.
+    await barCancel(page).click();
     await expect(page.getByRole('heading', { name: 'New Gun' })).toHaveCount(0);
 
-    // Dirty: type a name, then ‹ Cancel → discard confirm.
+    // Dirty: type a name, then Cancel → discard confirm.
     await page.getByRole('main').getByRole('button', { name: '+ Add Gun' }).click();
     await expect(page.getByRole('heading', { name: 'New Gun' })).toBeVisible();
     await page.getByLabel('What this Gun is called').fill('Sig Sauer Test');
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    await barCancel(page).click();
     await expect(page.getByRole('heading', { name: 'Discard changes?' })).toBeVisible();
 
     // Keep editing → back on the form with the text intact.
     await page.getByRole('button', { name: 'Keep editing' }).click();
     await expect(page.getByLabel('What this Gun is called')).toHaveValue('Sig Sauer Test');
 
-    // ‹ Cancel again → Discard → leaves.
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    // Cancel again → Discard → leaves.
+    await barCancel(page).click();
     await page.getByRole('button', { name: 'Discard' }).click();
     await expect(page.getByRole('heading', { name: 'New Gun' })).toHaveCount(0);
   });
@@ -180,7 +180,7 @@ test.describe('edit-mode dirty gate (audit fix)', () => {
     await page.getByRole('main').getByRole('button', { name: 'Edit', exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Gun' })).toBeVisible();
     // Immediately Cancel — no field touched, no confirm should appear.
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    await barCancel(page).click();
     await expect(page.getByRole('heading', { name: 'Discard changes?' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Edit Gun' })).toHaveCount(0);
   });
@@ -199,7 +199,7 @@ test.describe('edit-mode dirty gate (audit fix)', () => {
     await expect(nameField).not.toHaveValue('');
     const original = await nameField.inputValue();
     await nameField.fill(original + ' edited');
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    await barCancel(page).click();
     // Discard confirm appears; Keep editing brings us back with the edit intact.
     await expect(page.getByRole('heading', { name: 'Discard changes?' })).toBeVisible();
     await page.getByRole('button', { name: 'Keep editing' }).click();
@@ -253,14 +253,14 @@ test.describe('lightbox Esc stacking + backdrop (audit fix)', () => {
 // Save-from-discard (July 21 2026): the DiscardChangesSheet now has a third
 // "Save" button when the form is valid, so the user can save without going
 // back to the form first. These specs cover:
-//   (a) dirty VALID form + ‹ Cancel → three buttons (Save / Keep editing / Discard)
-//   (b) dirty INVALID form + ‹ Cancel → two buttons (Keep editing / Discard, no Save)
+//   (a) dirty VALID form + Cancel → three buttons (Save / Keep editing / Discard)
+//   (b) dirty INVALID form + Cancel → two buttons (Keep editing / Discard, no Save)
 //   (c) Save in the three-button sheet persists the data and exits the form
 //   (d) PhotoSheet (sheet-hosted form) shows Save button when dirty+valid
 // ---------------------------------------------------------------------------
 
 test.describe('Save-from-discard (three-button DiscardChangesSheet)', () => {
-  test('(a) dirty VALID GunForm: ‹ Cancel shows three-button sheet (Save / Keep editing / Discard)', async ({ page }) => {
+  test('(a) dirty VALID GunForm: Cancel shows three-button sheet (Save / Keep editing / Discard)', async ({ page }) => {
     await seedDemo(page);
     await gotoSection(page, 'Guns');
     await page.getByRole('main').getByRole('button', { name: '+ Add Gun' }).click();
@@ -269,8 +269,8 @@ test.describe('Save-from-discard (three-button DiscardChangesSheet)', () => {
     // Fill in a valid name — GunForm's only required field.
     await page.getByLabel('What this Gun is called').fill('Sig P320 Test');
 
-    // ‹ Cancel → discard sheet.
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    // Cancel → discard sheet.
+    await barCancel(page).click();
     const discard = page.getByRole('dialog', { name: 'Discard changes?' });
     await expect(discard).toBeVisible();
 
@@ -280,7 +280,7 @@ test.describe('Save-from-discard (three-button DiscardChangesSheet)', () => {
     await expect(discard.getByRole('button', { name: 'Discard' })).toBeVisible();
   });
 
-  test('(b) dirty INVALID GunForm: ‹ Cancel shows two-button sheet only (no Save)', async ({ page }) => {
+  test('(b) dirty INVALID GunForm: Cancel shows two-button sheet only (no Save)', async ({ page }) => {
     await seedDemo(page);
     await gotoSection(page, 'Guns');
     await page.getByRole('main').getByRole('button', { name: '+ Add Gun' }).click();
@@ -291,8 +291,8 @@ test.describe('Save-from-discard (three-button DiscardChangesSheet)', () => {
     // returns an error (form is invalid). The form is also dirty (Caliber changed from '').
     await page.getByLabel('Caliber').fill('9mm');
 
-    // ‹ Cancel → discard sheet.
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    // Cancel → discard sheet.
+    await barCancel(page).click();
     const discard = page.getByRole('dialog', { name: 'Discard changes?' });
     await expect(discard).toBeVisible();
 
@@ -311,8 +311,8 @@ test.describe('Save-from-discard (three-button DiscardChangesSheet)', () => {
     const gunName = `E2E Save-from-Discard ${Date.now()}`;
     await page.getByLabel('What this Gun is called').fill(gunName);
 
-    // ‹ Cancel → three-button sheet → tap Save.
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    // Cancel → three-button sheet → tap Save.
+    await barCancel(page).click();
     const discard = page.getByRole('dialog', { name: 'Discard changes?' });
     await expect(discard.getByRole('button', { name: 'Save' })).toBeVisible();
     await discard.getByRole('button', { name: 'Save' }).click();

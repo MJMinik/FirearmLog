@@ -80,6 +80,9 @@ export function SuggestField({ label, value, onChange, suggestions, placeholder,
         <div className="suggest-list" role="listbox" aria-label={`${label} suggestions`}>
           {matches.map((v) => (
             <button key={v} type="button" className="suggest-row" role="option" aria-selected={false}
+              // Not a Tab stop: moving focus onto a row blurs the input, which closes the list and
+              // removes the row, so Tab used to drop focus on the page. Rows stay tap/click targets.
+              tabIndex={-1}
               // preventDefault keeps the input focused so onBlur can't eat the tap
               onPointerDown={(e) => e.preventDefault()}
               onMouseDown={(e) => e.preventDefault()}

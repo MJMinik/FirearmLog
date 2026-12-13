@@ -20,9 +20,11 @@ import { SuggestField } from './SuggestField.tsx';
 import { ConfirmSheet, DiscardChangesSheet, Sheet } from './Sheet.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
 import { InfoTip } from './InfoTip.tsx';
-import { FieldProblem, type SaveProblem } from './FieldProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { InlineProblem } from './InlineProblem.tsx';
 import { ListSearch, matchesQuery } from './ListSearch.tsx';
 import { ScreenError } from './ScreenState.tsx';
+import { revealProblem } from './revealProblem.ts';
 
 export const ammoLabel = (a: Pick<Ammunition, 'brand' | 'caliber' | 'grain' | 'bulletType'>): string =>
   [a.brand, a.caliber, a.grain && `${a.grain}gr`, a.bulletType].filter(Boolean).join(' ');
@@ -129,10 +131,8 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
   const [sessions, setSessions] = useState<Session[]>([]);
   const [justCounting, setJustCounting] = useState(false);
   const [problem, setProblem] = useState<SaveProblem>(null);
-  const ammoGroupRef = useRef<HTMLDivElement>(null);
   const quantityFieldRef = useRef<HTMLInputElement>(null);
   const costPerRoundFieldRef = useRef<HTMLInputElement>(null);
-  const purchNumbersRef = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [dupe, setDupe] = useState<Ammunition | null>(null);
   const [discarding, setDiscarding] = useState(false);
@@ -210,28 +210,30 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
     buying ? prN : 0, buying ? pcN : 0
   );
 
+  const fail = (p: NonNullable<SaveProblem>) => setProblem((prev) => blocked(prev, p));
   function checkNumbers(): { qty: number; cpr: number; pr: number; pc: number } | null {
-    if (!brand.trim() && !caliber.trim()) { setProblem({ field: 'ammoGroup', message: 'Give it at least a brand or a caliber.' }); setTimeout(() => { ammoGroupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 0); return null; }
+    if (!brand.trim() && !caliber.trim()) { fail({ field: 'ammoGroup', message: 'Give it at least a brand or a caliber.' }); revealProblem('ammo-group-err'); return null; }
     // On Add, the shelf-count fields only exist when "just counting" is open.
     const counting = editing || justCounting;
     const qty = !counting || quantity.trim() === '' ? 0 : Number(quantity);
     const cpr = !counting || costPerRound.trim() === '' ? 0 : Number(costPerRound);
     const pr = purchRounds.trim() === '' ? 0 : Number(purchRounds);
     const pc = purchCost.trim() === '' ? 0 : Number(purchCost);
-    if (!Number.isFinite(qty) || qty < 0) { setProblem({ field: 'quantity', message: 'Rounds on the shelf needs to be a plain number.' }); setTimeout(() => { quantityFieldRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); quantityFieldRef.current?.focus(); }, 0); return null; }
-    if (!Number.isFinite(cpr) || cpr < 0) { setProblem({ field: 'costPerRound', message: 'Cost per round needs to be a plain number, like 0.30.' }); setTimeout(() => { costPerRoundFieldRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); costPerRoundFieldRef.current?.focus(); }, 0); return null; }
+    if (!Number.isFinite(qty) || qty < 0) { fail({ field: 'quantity', message: 'Rounds on the shelf needs to be a plain number.' }); revealProblem(() => document.getElementById('ammo-quantity-err') ?? document.getElementById('ammo-quantity-input-err'), { focus: quantityFieldRef.current }); return null; }
+    if (!Number.isFinite(cpr) || cpr < 0) { fail({ field: 'costPerRound', message: 'Cost per round needs to be a plain number, like 0.30.' }); revealProblem(() => document.getElementById('ammo-cpr-err') ?? document.getElementById('ammo-cpr-new-err'), { focus: costPerRoundFieldRef.current }); return null; }
     if (!Number.isFinite(pr) || pr < 0 || !Number.isFinite(pc) || pc < 0) {
-      setProblem({ field: 'purchNumbers', message: 'The buy needs plain numbers for rounds and price.' });
-      setTimeout(() => { purchNumbersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 0); return null;
+      fail({ field: 'purchNumbers', message: 'The buy needs plain numbers for rounds and price.' });
+      revealProblem('ammo-purch-err', {}); return null;
     }
     if ((pr > 0) !== (pc > 0)) {
-      setProblem({ field: 'purchNumbers', message: 'Fill in both the rounds and what you paid for the buy.' });
-      setTimeout(() => { purchNumbersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 0); return null;
+      fail({ field: 'purchNumbers', message: 'Fill in both the rounds and what you paid for the buy.' });
+      revealProblem('ammo-purch-err', {}); return null;
     }
     if (!editing && !justCounting && !(pr > 0)) {
-      setProblem({ field: 'purchNumbers', message: 'Fill in the buy — rounds and what you paid. Not buying? Tap "Just counting the shelf" below.' });
-      setTimeout(() => { purchNumbersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 0); return null;
+      fail({ field: 'purchNumbers', message: 'Fill in the buy — rounds and what you paid. Not buying? Tap "Just counting the shelf" below.' });
+      revealProblem('ammo-purch-err', {}); return null;
     }
+    setProblem(null);
     return { qty, cpr, pr, pc };
   }
 
@@ -329,7 +331,7 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
   return (
     <div className="screen">
       <Navbar title={editing ? 'Edit Ammo' : 'Add Ammo'}>
-        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
       </Navbar>
       {discarding && (
@@ -339,9 +341,9 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
       )}
       <h1 className="large-title">{editing ? 'Edit Ammo' : 'Add Ammo'}</h1>
       {problem && !['ammoGroup', 'quantity', 'costPerRound', 'purchNumbers'].includes(problem.field) && (
-        <p className="form-problem" role="alert">{problem.message}</p>
+        <InlineProblem kind="form">{problem.message}</InlineProblem>
       )}
-      <div className="card" ref={ammoGroupRef}>
+      <div className={`card${problem?.field === 'ammoGroup' ? ' problem-group' : ''}`}>
         <FieldProblem id="ammo-group-err" problem={problem} field="ammoGroup" />
         <SuggestField label="Brand" value={brand} onChange={(v) => { setBrand(v); if (problem?.field === 'ammoGroup') setProblem(null); }}
           suggestions={filterHidden(pastBrands, hiddenSuggestions, 'ammo-brands')} placeholder="Blazer Brass" />
@@ -371,8 +373,8 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
                 onChange={(e) => { setQuantity(e.target.value); if (problem?.field === 'quantity') setProblem(null); }}
                 aria-invalid={problem?.field === 'quantity' || undefined}
                 aria-describedby={problem?.field === 'quantity' ? 'ammo-quantity-err' : undefined} />
-              <FieldProblem id="ammo-quantity-err" problem={problem} field="quantity" />
             </label>
+            <FieldProblem id="ammo-quantity-err" problem={problem} field="quantity" />
             <p className="report-note">
               This count runs itself — purchases add to it, sessions subtract. Only change it here to match a real shelf recount.
             </p>
@@ -386,8 +388,8 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
                 aria-invalid={problem?.field === 'costPerRound' || undefined}
                 aria-describedby={problem?.field === 'costPerRound' ? 'ammo-cpr-err' : undefined}
                 placeholder="0.30" />
-              <FieldProblem id="ammo-cpr-err" problem={problem} field="costPerRound" />
             </label>
+            <FieldProblem id="ammo-cpr-err" problem={problem} field="costPerRound" />
             <p className="report-note">
               Only needed for sessions older than your purchase history — once you log
               ammo purchases, FirearmLog works out the real cost per round on its own.
@@ -423,8 +425,8 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
                     onChange={(e) => { setQuantity(e.target.value); if (problem?.field === 'quantity') setProblem(null); }}
                     aria-invalid={problem?.field === 'quantity' || undefined}
                     aria-describedby={problem?.field === 'quantity' ? 'ammo-quantity-input-err' : undefined} />
-                  <FieldProblem id="ammo-quantity-input-err" problem={problem} field="quantity" />
                 </label>
+                <FieldProblem id="ammo-quantity-input-err" problem={problem} field="quantity" />
                 <label className={`field${problem?.field === 'costPerRound' ? ' invalid' : ''}`}>Cost per round ($, optional)
                   <input
                     ref={costPerRoundFieldRef}
@@ -435,8 +437,8 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
                     aria-invalid={problem?.field === 'costPerRound' || undefined}
                     aria-describedby={problem?.field === 'costPerRound' ? 'ammo-cpr-new-err' : undefined}
                     placeholder="0.30" />
-                  <FieldProblem id="ammo-cpr-new-err" problem={problem} field="costPerRound" />
                 </label>
+                <FieldProblem id="ammo-cpr-new-err" problem={problem} field="costPerRound" />
                 <p className="report-note">
                   For ammo you already own — bought before you started tracking. The
                   cost is only used for sessions older than your purchase history.
@@ -446,7 +448,7 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
           </div>
 
           {!justCounting && (
-            <div className="card" ref={purchNumbersRef}>
+            <div className={`card${problem?.field === 'purchNumbers' ? ' problem-group' : ''}`}>
               <h2>The Buy</h2>
               <FieldProblem id="ammo-purch-err" problem={problem} field="purchNumbers" />
               <label className="field">Rounds purchased
@@ -500,9 +502,9 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
 
       <button className="button" onClick={() => void save()}>{editing ? 'Save changes' : 'Save ammo'}</button>
       {editing && (
-        <button className="button danger" style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
-          Delete Ammo
-        </button>
+        <div className="form-delete-group">
+          <button className="button danger" onClick={() => setConfirming(true)}>Delete Ammo</button>
+        </div>
       )}
       {dupe && (
         <Sheet title="You Already Track This Ammo" onClose={() => setDupe(null)}>

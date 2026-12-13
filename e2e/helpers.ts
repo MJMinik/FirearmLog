@@ -166,3 +166,9 @@ export async function contrastOf(page: Page, sel: string) {
 /* A computed colour is not always rgb(): color-mix() resolves to
  * `color(srgb 0.99 0.95 0.9)`, whose channels run 0-1 — the scaling case is
  * handled inside parse(), and the story is in the function's own comments. */
+
+/** A form's leading Cancel button in the top bar (plain "Cancel": Apple's convention for a modal form; only Back carries a chevron).
+ *  Scoped to the bar and exact, so the form's bottom Cancel and any sheet's Cancel are never matched. */
+export function barCancel(page: Page): Locator {
+  return page.locator('.navbar').getByRole('button', { name: 'Cancel', exact: true });
+}

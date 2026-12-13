@@ -7,10 +7,11 @@
 // readers, which already get the real <h1>.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-// A title that has to be cut short must still show at least this much of itself;
-// below that it would be a stub of a few letters, so it steps aside instead, before
-// either button is squeezed (large text on a small phone).
-const MIN_TITLE_WIDTH = 72;
+// A title that has to be cut short must still show at least about this many characters
+// of itself (or all of it, if it is shorter); below that it would be a stub, so it steps
+// aside instead, before either button is squeezed (large text on a small phone). The
+// room needed is worked out from the text's own natural width, not a fixed pixel count.
+const MIN_TITLE_CHARS = 6;
 
 export function Navbar({ title, children }: { title: string; children: ReactNode }) {
   const sentinelRef = useRef<HTMLSpanElement>(null);
@@ -41,7 +42,8 @@ export function Navbar({ title, children }: { title: string; children: ReactNode
       const heading = bar.parentElement?.querySelector('.large-title');
       const headingGone = !!heading && heading.getBoundingClientRect().bottom <= rect.bottom + 1;
       const t = titleRef.current;
-      const room = !!t && (t.scrollWidth <= t.clientWidth || t.clientWidth >= MIN_TITLE_WIDTH);
+      const need = t ? t.scrollWidth * Math.min(1, MIN_TITLE_CHARS / Math.max(1, (t.dataset.title ?? '').length)) : 0;
+      const room = !!t && t.clientWidth >= need - 0.5;
       setStuck(isStuck);
       setShowTitle(isStuck && headingGone && room);
     };

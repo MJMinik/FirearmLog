@@ -25,6 +25,7 @@ import { latestSteelDivision, latestTypicalDraw } from '../lib/tempoDefaults.ts'
 import { TempoEngine } from './tempoAudio.ts';
 import type { TempoSignal } from './tempoAudio.ts';
 import { InfoTip } from './InfoTip.tsx';
+import { InlineProblem } from './InlineProblem.tsx';
 
 /** The sixteen divisions the peak table holds, in the order the match form
  *  lists them (STEEL_DIVISIONS, less 'Other', which has no peaks). */
@@ -339,11 +340,10 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
                     onChange={(e) => setPeakText(e.target.value)} />
                 </label>
                 <div className="tempo-peak-edited">
-                  <p className={`tempo-peak${typedPeakUsable ? '' : ' field-error'}`} id="tempo-peak-line" role="status">
-                    {typedPeakUsable && typedPeak !== null
-                      ? <>Peak time <strong>{fmt(typedPeak)} s</strong> <span className="tempo-own">your figure, not SCSA&apos;s</span></>
-                      : peakProblem}
-                  </p>
+                  <InlineProblem kind="field" id="tempo-peak-line" role="status"
+                    calm={typedPeakUsable && typedPeak !== null
+                      ? { className: 'tempo-peak', children: <>Peak time <strong>{fmt(typedPeak)} s</strong> <span className="tempo-own">your figure, not SCSA&apos;s</span></> }
+                      : null}>{peakProblem}</InlineProblem>
                   <button type="button" className="button secondary tempo-reset" disabled={running}
                     onClick={resetPeak}>Reset to official</button>
                 </div>
@@ -460,8 +460,8 @@ export function TempoScreen({ stage, onBack }: { stage?: number; onBack: () => v
                   .filter(Boolean).join(' ') || undefined}
                 aria-invalid={drawProblem !== null ? true : undefined}
                 onChange={(e) => { setDrawText(e.target.value); setDrawTyped(true); }} />
-              {drawProblem !== null && <p id="tempo-draw-error" className="field-error">{drawProblem}</p>}
             </label>
+            {drawProblem !== null && <InlineProblem kind="field" id="tempo-draw-error" role="">{drawProblem}</InlineProblem>}
             {drawNote && <p className="report-note tempo-draw-note" id="tempo-draw-note">{drawNote}</p>}
           </div>
 

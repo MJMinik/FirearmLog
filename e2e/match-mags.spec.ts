@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page, Locator } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection } from './helpers';
+import { seedDemo, gotoTab, gotoSection, barCancel } from './helpers';
 
 // Magazines in competitions (spec: vault "Magazines in competitions", 17 Aug
 // 2026, session 124). MatchMagPicker.tsx is the shared "Mags" disclosure that
@@ -457,7 +457,7 @@ test.describe('Magazines in competitions: the match form', () => {
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Edit Magazine' })).toBeVisible();
     await expect(page.getByLabel('Label')).toHaveValue('DR9-1');
-    await page.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
 
     // Mark DR9-1 cleaned, then prove the write REPLACED nothing but the
     // cleaning stamp: the Magazines screen still shows its label, its gun,

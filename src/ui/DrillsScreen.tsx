@@ -10,12 +10,13 @@ import { stampNew, stampUpdate } from '../lib/stamps.ts';
 import { groupDrills, SKILL_ORDER, SKILL_GROUPS } from '../lib/drillGroups.ts';
 import { steelStageIndexForDrill } from '../lib/tempoDefaults.ts';
 import { InfoTip } from './InfoTip.tsx';
-import { FieldProblem, type SaveProblem } from './FieldProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
 import { ConfirmSheet, DiscardChangesSheet } from './Sheet.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
 import { ScreenError } from './ScreenState.tsx';
 import { noAutofillProps } from './SuggestField.tsx';
 import { ListSearch, matchesQuery } from './ListSearch.tsx';
+import { revealProblem } from './revealProblem.ts';
 
 const FIRE_LABEL: Record<DrillDef['fire'], string> = {
   live: 'Live fire', dry: 'Dry fire', both: 'Live & dry'
@@ -208,7 +209,6 @@ export function DrillForm({ id, initialName, initialFire, initialCats, onSaved, 
   const [skill, setSkill] = useState<DrillSkill | undefined>(undefined);
   const [problem, setProblem] = useState<SaveProblem>(null);
   const nameFieldRef = useRef<HTMLInputElement>(null);
-  const gunTypeCardRef = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   // AUDIT FIX (July 20 2026): edit forms wait for the getOne load before
@@ -248,14 +248,11 @@ export function DrillForm({ id, initialName, initialFire, initialCats, onSaved, 
   async function persistForm(): Promise<boolean> {
     const p = saveProblem();
     if (p) {
-      setProblem(p);
-      const target = p.field === 'name' ? nameFieldRef.current : gunTypeCardRef.current;
-      setTimeout(() => {
-        target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        if (p.field === 'name') nameFieldRef.current?.focus();
-      }, 0);
+      setProblem((prev) => blocked(prev, p));
+      revealProblem(p.field === 'name' ? 'drill-name-err' : 'drill-cats-err', p.field === 'name' ? { focus: nameFieldRef.current } : {});
       return false;
     }
+    setProblem(null);
     const fields = {
       name: name.trim(), fire, gunCategories: cats,
       briefDescription: brief.trim(), fullDescription: full.trim(),
@@ -311,7 +308,7 @@ export function DrillForm({ id, initialName, initialFire, initialCats, onSaved, 
   return (
     <div className="screen">
       <Navbar title={original ? 'Edit Drill' : 'New Drill'}>
-        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
       </Navbar>
       {discarding && (
@@ -333,8 +330,8 @@ export function DrillForm({ id, initialName, initialFire, initialCats, onSaved, 
             aria-invalid={problem?.field === 'name' || undefined}
             aria-describedby={problem?.field === 'name' ? 'drill-name-err' : undefined}
             {...noAutofillProps} name="drill-title" />
-          <FieldProblem id="drill-name-err" problem={problem} field="name" />
         </label>
+        <FieldProblem id="drill-name-err" problem={problem} field="name" />
         <h2 style={{ marginTop: 4 }}>Fire Type</h2>
         <div className="seg" role="group" aria-label="Fire type">
           {(['live', 'dry', 'both'] as const).map((f) => (
@@ -344,18 +341,20 @@ export function DrillForm({ id, initialName, initialFire, initialCats, onSaved, 
             </button>
           ))}
         </div>
-        <h2 ref={gunTypeCardRef}>Gun Types It Applies To <span className="field-required-marker">(required)</span></h2>
+        <h2>Gun Types It Applies To <span className="field-required-marker">(required)</span></h2>
         <FieldProblem id="drill-cats-err" problem={problem} field="cats" />
-        {GUN_CATEGORIES.map((c) => {
-          const on = cats.includes(c);
-          return (
-            <div className="row" key={c}>
-              <button className={`gun-toggle ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggleCat(c)}>
-                {c}
-              </button>
-            </div>
-          );
-        })}
+        <div className={problem?.field === 'cats' ? 'problem-group problem-group-pad' : undefined}>
+          {GUN_CATEGORIES.map((c) => {
+            const on = cats.includes(c);
+            return (
+              <div className="row" key={c}>
+                <button className={`gun-toggle ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => toggleCat(c)}>
+                  {c}
+                </button>
+              </div>
+            );
+          })}
+        </div>
         {!isBuiltIn && (
           <>
             <h2 style={{ marginTop: 12 }}>Skill trained (optional)</h2>
@@ -396,9 +395,9 @@ export function DrillForm({ id, initialName, initialFire, initialCats, onSaved, 
           navbar Save above and the "Save ammo"/"Save match" family). */}
       <button className="button" onClick={() => void save()}>{original ? 'Save changes' : 'Save drill'}</button>
       {isCustom && (
-        <button className="button danger" style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
-          Delete drill
-        </button>
+        <div className="form-delete-group">
+          <button className="button danger" onClick={() => setConfirming(true)}>Delete drill</button>
+        </div>
       )}
       {confirming && (
         <ConfirmSheet

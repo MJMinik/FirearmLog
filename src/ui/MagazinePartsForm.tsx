@@ -28,7 +28,7 @@ import {
   partsFormProblem, pastEntryTexts, sameChangeLabels,
 } from '../lib/magPartsForm.ts';
 import { ConfirmSheet, DiscardChangesSheet } from './Sheet.tsx';
-import { FormProblem } from './FormProblem.tsx';
+import { FormProblem, useFormProblem } from './FormProblem.tsx';
 import { Reveal } from './Reveal.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
 import { NotFound } from './NotFound.tsx';
@@ -91,7 +91,7 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
   const [reason, setReason] = useState<MagReason | ''>('');
   const [cost, setCost] = useState('');
   const [notes, setNotes] = useState('');
-  const [problem, setProblem] = useState('');
+  const { problem, attempt, block, clear } = useFormProblem();
   const [confirming, setConfirming] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [loaded, setLoaded] = useState<boolean>(!editing);
@@ -161,7 +161,7 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
         return done;
       } catch (e) {
         console.error('Parts change save failed', e);
-        setProblem(MSG_SAVE_FAILED);
+        block(MSG_SAVE_FAILED);
         setSaving(false);
         return false;
       }
@@ -170,11 +170,12 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
 
   async function persistOnce(): Promise<boolean> {
     const p = formProblem();
-    if (p) { setProblem(p); return false; }
+    if (p) { block(p); return false; }
+    clear();
     const costRes = parseCostText(cost);
     const costValue = costRes.ok ? costRes.value : null;
     if (editing) {
-      if (!entry || magId === undefined || entryId === undefined) { setProblem('That parts change is no longer on this magazine.'); return false; }
+      if (!entry || magId === undefined || entryId === undefined) { block('That parts change is no longer on this magazine.'); return false; }
       // Send only what changed, compared with the values loaded when the form opened.
       const fields: PartEntryEdit = {};
       if (date !== (entry.dateValid ? entry.date : '')) fields.date = date;
@@ -190,7 +191,7 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
       if (costValue !== entry.cost) fields.cost = costValue;
       if (Object.keys(fields).length > 0) {
         const r = await updatePartEntry(magId, entryId, fields);
-        if (!r.ok) { setProblem(r.message); return false; }
+        if (!r.ok) { block(r.message); return false; }
       }
     } else {
       if (part === '') return false;
@@ -204,7 +205,7 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
         return { magId: m.id, entry: row, label: textLabel(m) };
       });
       const r = await addPartEntries(items);
-      if (!r.ok) { setProblem(r.message); return false; }
+      if (!r.ok) { block(r.message); return false; }
     }
     onDirtyChange?.(false);
     return true;
@@ -229,9 +230,9 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
       let r;
       try { r = await deletePartEntry(m, e); } catch (err) {
         console.error('Parts change delete failed', err);
-        setConfirming(false); setProblem(MSG_SAVE_FAILED); return;
+        setConfirming(false); block(MSG_SAVE_FAILED); return;
       }
-      if (!r.ok) { setConfirming(false); setProblem(r.message); return; }
+      if (!r.ok) { setConfirming(false); block(r.message); return; }
       onDirtyChange?.(false);
       savedOnce.current = true;
       onSaved();
@@ -247,7 +248,7 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
     return (
       <div className="screen">
         <Navbar title="Parts change">
-          <button className="back-btn" onClick={onCancel}>‹ Cancel</button>
+          <button className="back-btn" onClick={onCancel}>Cancel</button>
         </Navbar>
         <h1 key="title" className="large-title">Parts change</h1>
         <LoadingBody />
@@ -298,9 +299,9 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
   const lockedMag = editing ? mags.find((m) => m.id === magId) : undefined;
 
   return (
-    <div className="screen">
+    <div className="screen" onChange={clear}>
       <Navbar title={editing ? 'Edit Parts Change' : 'Log a Parts Change'}>
-        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" disabled={saving} aria-disabled={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save'}
         </button>
@@ -312,7 +313,7 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
           onSave={formProblem() === null ? () => void save() : undefined} />
       )}
       <h1 key="title" className="large-title">{editing ? 'Edit Parts Change' : 'Log a Parts Change'}</h1>
-      <FormProblem problem={problem} />
+      <FormProblem problem={problem} attempt={attempt} />
 
       <div className="card">
         {editing && entry ? (
@@ -433,9 +434,9 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
         {saving ? 'Saving…' : editing ? 'Save changes' : 'Save parts change'}
       </button>
       {editing && (
-        <button className="button danger" style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
-          Delete Parts Change
-        </button>
+        <div className="form-delete-group">
+          <button className="button danger" onClick={() => setConfirming(true)}>Delete Parts Change</button>
+        </div>
       )}
       {confirming && (
         <ConfirmSheet

@@ -12,7 +12,7 @@
 //
 // Both desktop and mobile projects run this spec (see playwright.config.ts).
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, barCancel } from './helpers';
 import { STEEL_CHALLENGE_2026_08_09_COMBINED } from '../tests/fixtures/practiscore-steel-challenge-2026-08-09.ts';
 
 test.describe('Steel Challenge results page', () => {
@@ -52,7 +52,7 @@ test.describe('Steel Challenge results page', () => {
     await expect(main.getByRole('button', { name: 'Save match' })).toHaveCount(0);
 
     // Leaving confirms nothing was written.
-    await main.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
     await expect(main.getByRole('heading', { name: 'Compete' })).toBeVisible();
     await expect(matchRows).toHaveCount(totalBefore);
   });

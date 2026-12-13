@@ -21,7 +21,7 @@ import { SuggestField } from './SuggestField.tsx';
 import { InfoTip } from './InfoTip.tsx';
 import { ConfirmSheet, DiscardChangesSheet } from './Sheet.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
-import { FormProblem } from './FormProblem.tsx';
+import { FormProblem, useFormProblem } from './FormProblem.tsx';
 import { ListSearch, matchesQuery } from './ListSearch.tsx';
 import { ScreenError } from './ScreenState.tsx';
 
@@ -279,7 +279,7 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
   // 6). '' means "Not gun-specific".
   const [firearmIdSel, setFirearmIdSel] = useState('');
   const [notes, setNotes] = useState('');
-  const [problem, setProblem] = useState('');
+  const { problem, attempt, block, clear } = useFormProblem();
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [discarding, setDiscarding] = useState(false);
@@ -364,7 +364,8 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
   async function persistForm(): Promise<boolean> {
     if (saving) return false;
     const p = saveProblem();
-    if (p) { setProblem(p); return false; }
+    if (p) { block(p); return false; }
+    clear();
     const c = cost.trim() === '' ? 0 : Number(cost);
     const isAmmo = category === 'Ammo Purchase';
     const r = isAmmo && rounds.trim() !== '' ? Number(rounds) : null;
@@ -428,9 +429,9 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
   }
 
   return (
-    <div className="screen">
+    <div className="screen" onChange={clear}>
       <Navbar title={editing ? 'Edit Purchase' : 'Add Purchase'}>
-        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" disabled={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save'}
         </button>
@@ -442,7 +443,7 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
       <h1 className="large-title">{editing ? 'Edit Purchase' : 'Add Purchase'}</h1>
-      <FormProblem problem={problem} />
+      <FormProblem problem={problem} attempt={attempt} />
       <div className="card">
         <label className="field">Date
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -536,9 +537,9 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
         {saving ? 'Saving…' : editing ? 'Save changes' : 'Save purchase'}
       </button>
       {editing && (
-        <button className="button danger" style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
-          Delete Purchase
-        </button>
+        <div className="form-delete-group">
+          <button className="button danger" onClick={() => setConfirming(true)}>Delete Purchase</button>
+        </div>
       )}
       {confirming && (
         <ConfirmSheet

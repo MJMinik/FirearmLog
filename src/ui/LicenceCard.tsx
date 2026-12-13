@@ -57,7 +57,7 @@ export function LicenceCard() {
       <p className="sr-only" role="status" data-testid="licence-outcome">{outcome}</p>
       <div ref={statusRef} tabIndex={-1} className="licence-status">
         {trial.failed ? (
-          <p className="report-note" data-testid="licence-unreadable">
+          <p className="report-note" role="status" data-testid="licence-unreadable">
             Your sessions could not be read, so the count is not shown.
           </p>
         ) : !trial.ready ? (

@@ -23,7 +23,8 @@ import { PhotoSheet } from './PhotoSheet.tsx';
 import { MediaField, commitMedia } from './MediaField.tsx';
 import type { StagedFile } from './MediaField.tsx';
 import { noAutofillProps } from './SuggestField.tsx';
-import { FieldProblem, type SaveProblem } from './FieldProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { InlineProblem } from './InlineProblem.tsx';
 import { NotFound } from './NotFound.tsx';
 import { ScreenError, ScreenLoading } from './ScreenState.tsx';
 import { Icon } from './Icon.tsx';
@@ -35,6 +36,7 @@ import {
   parseRoundCount, malfHasContent, type MalfRow
 } from '../lib/malfunctions.ts';
 import { ammoLabel } from './AmmoScreens.tsx';
+import { revealProblem } from './revealProblem.ts';
 
 /** Format a stage's ranking metric for the debrief read-out. */
 function fmtMetric(s: { percent: number | null; hitFactor: number | null }, by: 'percent' | 'hitFactor' | 'none'): string {
@@ -339,7 +341,7 @@ export function MatchDetail({ id, onEdit, onBack, onDeleted, refreshKey, open }:
           <div className="row">
             <span className="label">Needs cleaning</span>
             <span className="value">
-              {match.magConditions.map((c) => `${magazines.find((mg) => mg.id === c.magId)?.label ?? '—'} (${conditionTagLabel(c.tag).toLowerCase()})`).join(', ')}
+              {match.magConditions.map((c) => `${magazines.find((mg) => mg.id === c.magId)?.label ?? 'Unknown mag'} (${conditionTagLabel(c.tag).toLowerCase()})`).join(', ')}
             </span>
           </div>
         )}
@@ -673,7 +675,7 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
   id?: string; onSaved: (matchId: string) => void; onCancel: () => void;
   // F3 parity: reports unsaved-edits state up to App, so the exits App owns
   // (tab bar, sidebar, browser Back) show the same Discard-changes? guard this
-  // form's own ‹ Cancel uses. Must be reference-stable (useCallback in App).
+  // form's own Cancel uses. Must be reference-stable (useCallback in App).
   onDirtyChange?: (dirty: boolean) => void;
   onSaverChange?: (fn: (() => Promise<boolean>) | null) => void;
 }) {
@@ -713,7 +715,8 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
   // Anchors the save-refusal message and scroll for mag problems — the picker
   // list can be long, so the error must land ABOVE it, in view (tap test,
   // 17 Aug 2026).
-  const magsRef = useRef<HTMLDivElement | null>(null);
+  // Bumped by a blocked save about a number under "Results & placement".
+  const [resultsKey, setResultsKey] = useState(0);
   const [matchPercent, setMatchPercent] = useState('');
   const [divPlace, setDivPlace] = useState('');
   const [divOf, setDivOf] = useState('');
@@ -728,7 +731,6 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<SaveProblem>(null);
-  const matchGroupRef = useRef<HTMLDivElement>(null);
   const dateFieldRef = useRef<HTMLInputElement>(null);
   const gunFieldRef = useRef<HTMLSelectElement>(null);
   const divisionFieldRef = useRef<HTMLSelectElement>(null);
@@ -1075,7 +1077,7 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
         st.idpaNonThreatHits ?? null, st.idpaProceduralErrors ?? null,
         st.idpaFlagrantPenalties ?? null, st.idpaFailureToDoRight ?? null];
       if (stNums.some((n) => n !== null && !Number.isFinite(n))) {
-        return { field: 'numbers', message: `Stage ${si + 1} has a value that isn't a plain number.` };
+        return { field: 'stageNumbers', stage: si, message: `Stage ${si + 1} has a value that isn't a plain number.` };
       }
     }
     // Match magazine tracking: a custom mag split must sum to the rounds fired
@@ -1105,19 +1107,21 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
     if (saving) return null;
     const p = saveProblem();
     if (p) {
-      setProblem(p);
+      setProblem((prev) => blocked(prev, p));
       setTimeout(() => {
-        const target =
-          p.field === 'date' ? dateFieldRef.current :
-          p.field === 'gun' ? gunFieldRef.current :
-          p.field === 'mags' ? magsRef.current :
-          matchGroupRef.current;
-        target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        if (p.field === 'date') dateFieldRef.current?.focus();
-        else if (p.field === 'gun') gunFieldRef.current?.focus();
+        // A bad match number may sit under "Results & placement": open it before revealing.
+        if (p.field === 'numbers') setResultsKey((k) => k + 1);
+        const msgId =
+          p.field === 'stageNumbers' ? `match-stage-err-${p.stage}` :
+          `match-${p.field === 'matchGroup' ? 'group' : p.field}-err`;
+        revealProblem(msgId,
+          p.field === 'date' ? { focus: () => dateFieldRef.current } :
+          p.field === 'gun' ? { focus: () => gunFieldRef.current } :
+          {});
       }, 0);
       return null;
     }
+    setProblem(null);
     setSaving(true);
     try {
       const mid = original ? original.id : newId('mt');
@@ -1203,16 +1207,16 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
   useEffect(() => () => onSaverChange?.(null), [onSaverChange]);
 
   return (
-    <div className="screen" onChange={() => { setTouched(true); if (problem?.field === 'numbers') setProblem(null); }}>
+    <div className="screen" onChange={() => { setTouched(true); if (problem?.field === 'numbers' || problem?.field === 'stageNumbers') setProblem(null); }}>
       <Navbar title={editing ? 'Edit Match' : 'Log Match'}>
-        <button className="back-btn" onClick={() => (touched ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => (touched ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" disabled={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save'}
         </button>
       </Navbar>
       <h1 className="large-title">{editing ? 'Edit Match' : 'Log Match'}</h1>
-      {problem && !['date', 'gun', 'matchGroup', 'numbers'].includes(problem.field) && (
-        <p className="form-problem" role="alert">{problem.message}</p>
+      {problem && !['date', 'gun', 'matchGroup', 'numbers', 'stageNumbers', 'mags'].includes(problem.field) && (
+        <InlineProblem kind="form">{problem.message}</InlineProblem>
       )}
       {discarding && (
         <DiscardChangesSheet
@@ -1221,11 +1225,11 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
           // still-dirty form and show a SECOND sheet on top of this one.
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}
           onClose={() => setDiscarding(false)}
-          // Local ‹ Cancel sheet uses full save() so post-save navigation runs.
+          // Local Cancel sheet uses full save() so post-save navigation runs.
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
 
-      <div className="card" ref={matchGroupRef}>
+      <div className={`card${problem?.field === 'matchGroup' ? ' problem-group' : ''}`}>
         <FieldProblem id="match-group-err" problem={problem} field="matchGroup" />
         <label className="field">What this match is called
           <input value={name} onChange={(e) => { setName(e.target.value); if (problem?.field === 'matchGroup') setProblem(null); }} placeholder="June Club Match"
@@ -1240,8 +1244,8 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
             onChange={(e) => { setDate(e.target.value); if (problem?.field === 'date') setProblem(null); }}
             aria-invalid={problem?.field === 'date' || undefined}
             aria-describedby={problem?.field === 'date' ? 'match-date-err' : undefined} />
-          <FieldProblem id="match-date-err" problem={problem} field="date" />
         </label>
+        <FieldProblem id="match-date-err" problem={problem} field="date" />
         <label className="field">Match type
           <select value={matchType} onChange={(e) => setMatchType(e.target.value)}>
             {optionsWithStored(MATCH_TYPES, matchType).map((t) => (
@@ -1381,8 +1385,8 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
             {firearms.length === 0 && <option value="">No guns yet</option>}
             {pickableGuns(firearms, [firearmId]).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
-          <FieldProblem id="match-gun-err" problem={problem} field="gun" />
         </label>
+        <FieldProblem id="match-gun-err" problem={problem} field="gun" />
         <label className="field">Rounds fired (adds to the gun's round count)
           <input type="number" inputMode="numeric" min="0" value={totalRounds}
             onChange={(e) => { setTotalRounds(e.target.value); if (problem?.field === 'matchGroup') setProblem(null); }} />
@@ -1392,7 +1396,7 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
             different gun starts the picker fresh (its magazines are
             meaningless carried over). */}
         {firearmId && (
-          <div ref={magsRef}>
+          <div className={problem?.field === 'mags' ? 'problem-group problem-group-pad' : undefined}>
           <FieldProblem id="match-mags-err" problem={problem} field="mags" />
           <MatchMagPicker
             key={firearmId}
@@ -1511,7 +1515,7 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
             via a PractiScore import), so they're collapsed -- the default match is
             name/date/type/division/power-factor/gun/stages. Values live in form state,
             so an unopened block simply saves empty, exactly as leaving them blank did. */}
-        <Reveal label="Results & placement">
+        <Reveal label="Results & placement" forceOpenKey={resultsKey}>
           <label className="field">Match percent
             <input type="number" inputMode="decimal" value={matchPercent} onChange={(e) => setMatchPercent(e.target.value)} />
           </label>
@@ -1550,12 +1554,13 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
             stringStopMissed: st.stringStopMissed.slice(0, expected),
           });
           return (
-            <div className="drill-edit" key={i}>
+            <div className={`drill-edit${problem?.field === 'stageNumbers' && problem.stage === i ? ' problem-group' : ''}`} key={i} data-stage-card={i}>
               <div className="drill-edit-head">
-                <strong>Stage {i + 1}{st.steelStageName ? ` -- ${st.steelStageName}` : ''}{ss.stageTime !== null ? ` -- ${ss.stageTime}s` : ''}</strong>
+                <strong id={`match-stage-name-${i}`}>Stage {i + 1}{st.steelStageName ? ` -- ${st.steelStageName}` : ''}{ss.stageTime !== null ? ` -- ${ss.stageTime}s` : ''}</strong>
                 <button className="icon-btn" aria-label={`Remove stage ${i + 1}`}
-                  onClick={() => { setTouched(true); setStages((p) => p.filter((_, x) => x !== i)); }}><Icon name="close" size={18} /></button>
+                  onClick={() => { setTouched(true); setStages((p) => p.filter((_, x) => x !== i)); if (problem?.field === 'stageNumbers') setProblem(null); }}><Icon name="close" size={18} /></button>
               </div>
+              <FieldProblem id={`match-stage-err-${i}`} problem={problem?.stage === i ? problem : null} field="stageNumbers" />
               <label className="field">Which Steel stage
                 <select value={st.steelStage}
                   onChange={(e) => setStages((p) => p.map((x, n) => n === i
@@ -1615,12 +1620,13 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
             idpaFlagrantPenalties: num(st.idpaFp), idpaFailureToDoRight: num(st.idpaFtdr),
           });
           return (
-            <div className="drill-edit" key={i}>
+            <div className={`drill-edit${problem?.field === 'stageNumbers' && problem.stage === i ? ' problem-group' : ''}`} key={i} data-stage-card={i}>
               <div className="drill-edit-head">
-                <strong>Stage {i + 1}{is.stageTime !== null ? ` -- ${is.stageTime}s` : ''}</strong>
+                <strong id={`match-stage-name-${i}`}>Stage {i + 1}{is.stageTime !== null ? ` -- ${is.stageTime}s` : ''}</strong>
                 <button className="icon-btn" aria-label={`Remove stage ${i + 1}`}
-                  onClick={() => { setTouched(true); setStages((p) => p.filter((_, x) => x !== i)); }}><Icon name="close" size={18} /></button>
+                  onClick={() => { setTouched(true); setStages((p) => p.filter((_, x) => x !== i)); if (problem?.field === 'stageNumbers') setProblem(null); }}><Icon name="close" size={18} /></button>
               </div>
+              <FieldProblem id={`match-stage-err-${i}`} problem={problem?.stage === i ? problem : null} field="stageNumbers" />
               <label className="field small">Raw time (s)
                 <input type="number" inputMode="decimal" value={st.time}
                   onChange={(e) => setStages((p) => p.map((x, n) => n === i ? { ...x, time: e.target.value } : x))} />
@@ -1675,12 +1681,13 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
             powerFactor, num(st.time));
           const hf = sc ? sc.hitFactor : hitFactor(num(st.points), num(st.time));
           return (
-            <div className="drill-edit" key={i}>
+            <div className={`drill-edit${problem?.field === 'stageNumbers' && problem.stage === i ? ' problem-group' : ''}`} key={i} data-stage-card={i}>
               <div className="drill-edit-head">
-                <strong><span style={{ whiteSpace: 'nowrap' }}>Stage {i + 1}</span>{hf !== null ? ` · HF ${fmtHitFactor(hf)}` : ''}</strong>
+                <strong id={`match-stage-name-${i}`}><span style={{ whiteSpace: 'nowrap' }}>Stage {i + 1}</span>{hf !== null ? ` · HF ${fmtHitFactor(hf)}` : ''}</strong>
                 <button className="icon-btn" aria-label={`Remove stage ${i + 1}`}
-                  onClick={() => { setTouched(true); setStages((p) => p.filter((_, x) => x !== i)); }}><Icon name="close" size={18} /></button>
+                  onClick={() => { setTouched(true); setStages((p) => p.filter((_, x) => x !== i)); if (problem?.field === 'stageNumbers') setProblem(null); }}><Icon name="close" size={18} /></button>
               </div>
+              <FieldProblem id={`match-stage-err-${i}`} problem={problem?.stage === i ? problem : null} field="stageNumbers" />
               <div className="drill-edit-fields">
                 <label className="field small">Points{sc ? ' (from hits)' : ''}
                   <input type="number" inputMode="decimal"
@@ -1739,7 +1746,7 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
           </p>
         )}
         <button className="button secondary"
-          onClick={() => { setTouched(true); setStages((p) => [...p, emptyStageRow()]); if (problem?.field === 'matchGroup') setProblem(null); }}>
+          onClick={() => { setTouched(true); setStages((p) => [...p, emptyStageRow()]); if (problem?.field === 'matchGroup' || problem?.field === 'stageNumbers') setProblem(null); }}>
           + Add Stage
         </button>
       </div>

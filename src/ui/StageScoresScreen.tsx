@@ -26,6 +26,7 @@ import type { View } from './nav.ts';
 import { ConfirmSheet } from './Sheet.tsx';
 import { ScreenLoading, ScreenError } from './ScreenState.tsx';
 import { NotFound } from './NotFound.tsx';
+import { InlineProblem } from './InlineProblem.tsx';
 
 /** A/C/D/M row, used both in the confirm step and (implicitly, via the
  *  stage's own debrief) after the write lands. */
@@ -207,7 +208,7 @@ export function StageScoresScreen({ id, onBack, open }: {
         <Navbar title={`Stage ${activeStage}`}><button className="back-btn" onClick={closeStage}>‹ Stages</button></Navbar>
         <h1 className="large-title">Stage {activeStage}</h1>
 
-        {writeProblem && <p className="form-problem" role="alert">{writeProblem}</p>}
+        {writeProblem && <InlineProblem kind="form">{writeProblem}</InlineProblem>}
 
         {!result && (
           <div className="card">
@@ -272,7 +273,7 @@ export function StageScoresScreen({ id, onBack, open }: {
 
         {result && !result.ok && !isNeutralRefusal(result.code) && result.code !== 'name-collision' && (
           <div className="card">
-            <p className="form-problem" role="alert">
+            <InlineProblem kind="form">
               {result.code === 'unknown-header' &&
                 `Couldn't read that as Stage ${activeStage}'s Review page. Make sure you copied the whole table, header row included.`}
               {result.code === 'wrong-surface-combined' &&
@@ -298,7 +299,7 @@ export function StageScoresScreen({ id, onBack, open }: {
                 ` This match has no power factor logged, and this row's page shows one -- check the match's power factor under Edit Match if that's not right.`}
               {result.code === 'hf-mismatch' && result.powerFactorDisagrees && match.powerFactor.trim() !== '' &&
                 ` This match is logged as ${suggestPowerFactor(match.powerFactor) ?? match.powerFactor} power factor, and this row's page shows a different one -- check the match's power factor under Edit Match if that's not right.`}
-            </p>
+            </InlineProblem>
             {result.code === 'wrong-surface-combined' && <HowTo open={howtoOpen} onToggle={setHowtoOpen} stageNumber={activeStage} />}
             {result.code === 'unknown-header' && <HowTo open={howtoOpen} onToggle={setHowtoOpen} stageNumber={activeStage} />}
           </div>

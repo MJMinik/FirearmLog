@@ -38,8 +38,9 @@ import { ConfirmSheet, DiscardChangesSheet, Sheet } from './Sheet.tsx';
 import { Icon } from './Icon.tsx';
 import { MediaField, commitMedia } from './MediaField.tsx';
 import type { StagedFile } from './MediaField.tsx';
-import { FieldProblem, type SaveProblem } from './FieldProblem.tsx';
-import { FormProblem } from './FormProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { InlineProblem } from './InlineProblem.tsx';
+import { FormProblem, useFormProblem } from './FormProblem.tsx';
 import { Reveal } from './Reveal.tsx';
 import { pickableGuns } from '../lib/gunStatus.ts';
 import { InfoTip } from './InfoTip.tsx';
@@ -50,6 +51,7 @@ import { Stepper } from './Stepper.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
 import { useTrialStatus } from './useTrialStatus.ts';
 import { LicenceWall } from './LicenceWall.tsx';
+import { revealProblem } from './revealProblem.ts';
 
 const KINDS = [
   { value: 'practice', label: 'Live practice' },
@@ -246,16 +248,13 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
   // escalation to the full DrillForm editor for power users.
   const [quickAdding, setQuickAdding] = useState(false);
   const [quickName, setQuickName] = useState('');
-  const [quickProblem, setQuickProblem] = useState('');
+  const { problem: quickProblem, attempt: quickAttempt, block: blockQuick, clear: clearQuick } = useFormProblem();
   const [quickSaving, setQuickSaving] = useState(false);
   const [fullEditor, setFullEditor] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<SaveProblem>(null);
   const dateFieldRef = useRef<HTMLInputElement>(null);
-  const gunsCardRef = useRef<HTMLDivElement>(null);
-  const drillsCardRef = useRef<HTMLDivElement>(null);
-  const ammoCardRef = useRef<HTMLDivElement>(null);
   const rangeFeeFieldRef = useRef<HTMLInputElement>(null);
   // App 1a: per-gun rounds inputs, keyed by firearmId, so a blank-rounds
   // validation problem can focus/scroll the ONE offending input instead of
@@ -782,7 +781,8 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
   async function saveQuickDrill() {
     if (quickSaving) return;
     const name = quickName.trim();
-    if (!name) { setQuickProblem('Give the drill a name.'); return; }
+    if (!name) { blockQuick('Give the drill a name.'); return; }
+    clearQuick();
     setQuickSaving(true);
     try {
       // Name-collision: if a drill with this name already exists (case-insensitive),
@@ -791,7 +791,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
       const existing = drillLib.find((d) => d.name.trim().toLowerCase() === name.toLowerCase());
       if (existing) {
         addDrillToSessionByName(existing.name);
-        setQuickAdding(false); setQuickName(''); setQuickProblem('');
+        setQuickAdding(false); setQuickName(''); clearQuick();
         setPicking(false);
         return;
       }
@@ -804,12 +804,12 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
       await putOne('drills', def);
       setDrillLib((prev) => [...prev, def]); // refresh the in-memory library
       addDrillToSessionByName(def.name);
-      setQuickAdding(false); setQuickName(''); setQuickProblem('');
+      setQuickAdding(false); setQuickName(''); clearQuick();
       setPicking(false);
     } catch {
       // Rule 23 / zero-crash: a failed write must not strand the user on a blank
       // sheet. Surface a plain message and leave the lite form usable to retry.
-      setQuickProblem('Could not save this drill — please try again.');
+      blockQuick('Could not save this drill — please try again.');
     } finally {
       setQuickSaving(false);
     }
@@ -830,7 +830,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
       // on next open. Fail safe to a usable state rather than crashing the form.
     }
     setFullEditor(false);
-    setQuickAdding(false); setQuickName(''); setQuickProblem('');
+    setQuickAdding(false); setQuickName(''); clearQuick();
     setPicking(false);
   }
 
@@ -1000,7 +1000,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
     });
     const sp = saveProblem();
     if (sp) {
-      setProblem(sp);
+      setProblem((prev) => blocked(prev, sp));
       // The collapsed-by-default Magazines section (session 75) must open
       // itself when its own validation blocks the save, so the mag-rounds
       // inputs the message refers to aren't hidden behind Show.
@@ -1016,12 +1016,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
       // reveal the shooter re-collapsed after an earlier failed save still
       // reopens.
       if (sp.field === 'rangeFee') { setWrapUpOpen(true); setWrapUpForceKey((k) => k + 1); }
-      const scrollTarget =
-        sp.field === 'date' ? dateFieldRef.current :
-        sp.field === 'rangeFee' ? rangeFeeFieldRef.current :
-        sp.field === 'drills' ? drillsCardRef.current :
-        sp.field === 'ammo' ? ammoCardRef.current :
-        gunsCardRef.current;
+      const msgId = `session-${sp.field.toLowerCase()}-err`;
       setTimeout(() => {
         // App 1a: a blank-rounds problem carries the offending gun's id —
         // once Guns & Rounds has just been forced open (above), target that
@@ -1030,14 +1025,13 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
         // just-forced-open section has actually rendered (a synchronous read
         // right after setGunsOpen(true) could still see the pre-render null
         // for a session that loaded collapsed).
-        const roundsTarget = sp.field === 'guns' && sp.gunId ? roundsInputRefs.current[sp.gunId] : null;
-        (roundsTarget ?? scrollTarget)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        if (sp.field === 'date') dateFieldRef.current?.focus();
-        else if (sp.field === 'rangeFee') rangeFeeFieldRef.current?.focus();
-        else if (roundsTarget) roundsTarget.focus();
+        const gunId = sp.field === 'guns' ? sp.gunId : undefined;
+        const single = sp.field === 'date' ? () => dateFieldRef.current : sp.field === 'rangeFee' ? () => rangeFeeFieldRef.current : gunId ? () => roundsInputRefs.current[gunId] : null;
+        revealProblem(msgId, single ? { focus: single } : {});
       }, 0);
       return null;
     }
+    setProblem(null);
     const ammoUsage = ammoRows
       .filter((r) => r.ammoId !== '')
       .map((r) => ({ ammoId: r.ammoId, rounds: r.rounds.trim() === '' ? 0 : Number(r.rounds) }));
@@ -1187,14 +1181,14 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
   return (
     <div className="screen" onChange={() => setTouched(true)}>
       <Navbar title={converting ? 'Log Session (from Plan)' : editing ? 'Edit Session' : planned ? 'Plan Session' : 'Log Session'}>
-        <button className="back-btn" onClick={() => (touched ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => (touched ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" disabled={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save'}
         </button>
       </Navbar>
       <h1 className="large-title">{converting ? 'Log Session (from Plan)' : editing ? 'Edit Session' : planned ? 'Plan Session' : 'Log Session'}</h1>
-      {problem && !['date', 'guns', 'drills', 'ammo', 'rangeFee'].includes(problem.field) && (
-        <p className="form-problem" role="alert">{problem.message}</p>
+      {problem && !['date', 'guns', 'mags', 'drills', 'ammo', 'rangeFee'].includes(problem.field) && (
+        <InlineProblem kind="form">{problem.message}</InlineProblem>
       )}
       {discarding && (
         <DiscardChangesSheet
@@ -1203,7 +1197,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
           // still-dirty form and show a SECOND sheet on top of this one.
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}
           onClose={() => setDiscarding(false)}
-          // Local ‹ Cancel sheet uses full save() so post-save navigation runs.
+          // Local Cancel sheet uses full save() so post-save navigation runs.
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
 
@@ -1286,8 +1280,8 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
             onChange={(e) => { setDate(e.target.value); if (problem?.field === 'date') setProblem(null); }}
             aria-invalid={problem?.field === 'date' || undefined}
             aria-describedby={problem?.field === 'date' ? 'session-date-err' : undefined} />
-          <FieldProblem id="session-date-err" problem={problem} field="date" />
         </label>
+        <FieldProblem id="session-date-err" problem={problem} field="date" />
         {/* F3: tapping a suggestion sets the value by click alone (no change
             event bubbles), so these two SuggestFields flip `touched` directly. */}
         <SuggestField label="Where" value={location} onChange={(v) => { setLocation(v); setTouched(true); }}
@@ -1303,13 +1297,13 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
         )}
       </div>
 
-      <div className="card" ref={gunsCardRef} data-testid="session-guns-card">
+      <div className={`card${(problem?.field === 'guns' && !problem.gunId) || problem?.field === 'mags' ? ' problem-group' : ''}`} data-testid="session-guns-card">
         {/* Change 1: collapsible header mirrors the Gear Checklist pattern.
             App 2a: a real <h2> wraps the toggle button (heading OUTSIDE,
             button inside — the standard WAI-ARIA accordion pattern) so
             VoiceOver's heading navigation finds this section; .disclosure-h2
             is styled to add nothing visually. */}
-        <h2 className="disclosure-h2">
+        <h2 className="disclosure-h2" id="session-guns-heading">
           <button className="checklist-disclosure" data-testid="session-guns-disclosure" aria-expanded={gunsOpen}
             aria-controls={gunsOpen ? 'session-guns-body' : undefined} onClick={() => setGunsOpen((v) => !v)}>
             <span className="checklist-disclosure-title">Guns &amp; Rounds <span className="field-required-marker">(required)</span></span>
@@ -1491,14 +1485,14 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
           new user never learned it existed. Keep the card, teach the door. */}
       {kind !== 'dry_fire' && ammoLib.length === 0 && (
         <div className="card">
-          <h2>Ammo Used</h2>
+          <h2 id="session-ammo-heading">Ammo Used</h2>
           <p className="report-note">Add your ammo under More → Ammo to track rounds used here.</p>
         </div>
       )}
 
       {kind !== 'dry_fire' && ammoLib.length > 0 && (
-        <div className="card" ref={ammoCardRef}>
-          <h2>Ammo Used</h2>
+        <div className={`card${problem?.field === 'ammo' ? ' problem-group' : ''}`}>
+          <h2 id="session-ammo-heading">Ammo Used</h2>
           <FieldProblem id="session-ammo-err" problem={problem} field="ammo" />
           {ammoRows.map((r, i) => (
             <div className="row" key={i}>
@@ -1545,7 +1539,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
         </div>
       )}
 
-      <div className="card" ref={drillsCardRef} data-testid="session-drills-card">
+      <div className={`card${problem?.field === 'drills' ? ' problem-group' : ''}`} data-testid="session-drills-card">
         {/* Drills collapsible — mirrors Guns & Rounds pattern. Starts open on
             a new session (adding drills is the point); loads collapsed for
             existing sessions that already have drills (summary shows count). */}
@@ -1553,7 +1547,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
           {/* App 2a: real <h2> outside the toggle button, same accordion
               pattern as Guns & Rounds — the InfoTip stays a heading-free
               sibling in the row (M-2: it must not nest inside the button). */}
-          <h2 className="disclosure-h2">
+          <h2 className="disclosure-h2" id="session-drills-heading">
             <button className="checklist-disclosure" data-testid="session-drills-disclosure" aria-expanded={drillsOpen}
               aria-controls={drillsOpen ? 'session-drills-body' : undefined} onClick={() => setDrillsOpen((v) => !v)}>
               <span className="checklist-disclosure-title">Drills</span>
@@ -1674,13 +1668,10 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
               // note under + Add Set is off-screen by the time you arrive.
               // Say why IN the guns card, via the existing error line; picking
               // a gun clears it (the standing guns-problem reset on toggle).
-              setProblem({ field: 'guns', message: 'Pick a gun first — a timed-skills set attaches to one gun.' });
-              gunsCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              // Cold-audit fix (session 78): move focus to the now-open Guns &
-              // Rounds disclosure too — scrollIntoView alone is a silent no-op
-              // for keyboard/VoiceOver users, who need the focus move itself
-              // to get an announcement of where they landed and why.
-              (gunsCardRef.current?.querySelector('.checklist-disclosure') as HTMLElement | null)?.focus();
+              setProblem((prev) => blocked(prev, { field: 'guns', message: 'Pick a gun first — a timed-skills set attaches to one gun.' }));
+              // Bring the message into view and put focus on the guns group itself (never on its Hide/Show
+              // toggle): keyboard and VoiceOver users get told where they landed and why.
+              revealProblem('session-guns-err');
               return;
             }
             setSkillSheetIdx(-1);
@@ -2023,8 +2014,8 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
               onChange={(e) => { setRangeFee(e.target.value); if (problem?.field === 'rangeFee') setProblem(null); }}
               aria-invalid={problem?.field === 'rangeFee' || undefined}
               aria-describedby={problem?.field === 'rangeFee' ? 'session-rangefee-err' : undefined} />
-            <FieldProblem id="session-rangefee-err" problem={problem} field="rangeFee" />
           </label>
+          <FieldProblem id="session-rangefee-err" problem={problem} field="rangeFee" />
         </Reveal>
       </div>
 
@@ -2033,9 +2024,9 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
       </button>
 
       {editing && original && (
-        <button className="button danger" style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
-          Delete session
-        </button>
+        <div className="form-delete-group">
+          <button className="button danger" onClick={() => setConfirming(true)}>Delete session</button>
+        </div>
       )}
       {confirming && (
         <ConfirmSheet
@@ -2048,7 +2039,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
       )}
 
       {picking && (
-        <Sheet title="Pick Drills" onClose={() => { setPicking(false); setQuickAdding(false); setQuickName(''); setQuickProblem(''); }}
+        <Sheet title="Pick Drills" onClose={() => { setPicking(false); setQuickAdding(false); setQuickName(''); clearQuick(); }}
           dirty={picked.size > 0 || quickName.trim() !== '' || quickProblem.trim() !== ''}
           // The Add action stays in view at the bottom while the long list
           // scrolls (visual review M17).
@@ -2058,7 +2049,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
                 Add{picked.size > 0 ? ` ${picked.size}` : ''} {picked.size === 1 ? 'Drill' : 'Drills'}
               </button>
               <button className="button secondary"
-                onClick={() => { setQuickName(''); setQuickProblem(''); setQuickAdding(true); }}>
+                onClick={() => { setQuickName(''); clearQuick(); setQuickAdding(true); }}>
                 + New drill
               </button>
             </>
@@ -2075,7 +2066,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
                 No drills fit this setup yet ({selectedCategories.join(', ') || 'no gun picked'} ·{' '}
                 {kind === 'dry_fire' ? 'dry fire' : 'live fire'}) — create one.
               </p>
-              <button className="button" onClick={() => { setQuickName(''); setQuickProblem(''); setQuickAdding(true); }}>
+              <button className="button" onClick={() => { setQuickName(''); clearQuick(); setQuickAdding(true); }}>
                 + New drill
               </button>
             </>
@@ -2124,11 +2115,11 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
             // from the session context and shown so the shooter knows what's set;
             // "More options" hands off to the full DrillForm editor.
             <>
-              <FormProblem problem={quickProblem} />
+              <FormProblem problem={quickProblem} attempt={quickAttempt} />
               <label className="field">What this drill is called
                 <input value={quickName} autoFocus placeholder="Bill Drill"
                   aria-label="Drill to add" {...noAutofillProps} name="quick-drill-title" enterKeyHint="done"
-                  onChange={(e) => setQuickName(e.target.value)}
+                  onChange={(e) => { setQuickName(e.target.value); clearQuick(); }}
                   onKeyDown={(e) => { if (e.key === 'Enter') void saveQuickDrill(); }} />
               </label>
               <p className="report-note">
@@ -2142,7 +2133,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
                 More options / full editor
               </button>
               <button className="button secondary" style={{ marginTop: 8 }}
-                onClick={() => { setQuickAdding(false); setQuickName(''); setQuickProblem(''); }}>
+                onClick={() => { setQuickAdding(false); setQuickName(''); clearQuick(); }}>
                 Cancel
               </button>
             </>
@@ -2215,7 +2206,7 @@ function SkillSetSheet({ initial, guns, editing, onSave, onDelete, onClose }: {
   const [cold, setCold] = useState(initial.cold);
   const [repTimes, setRepTimes] = useState(initial.repTimes);
   const [notes, setNotes] = useState(initial.notes);
-  const [problem, setProblem] = useState('');
+  const { problem, attempt, block, clear } = useFormProblem();
   const dirty = useDirtyTracker({ skill, firearmId, dryFire, count, bestSec, typicalSec, parSec, cold, repTimes, notes });
 
   function validate(): string | null {
@@ -2237,15 +2228,15 @@ function SkillSetSheet({ initial, guns, editing, onSave, onDelete, onClose }: {
 
   function save() {
     const v = validate();
-    if (v) { setProblem(v); return; }
-    setProblem('');
+    if (v) { block(v); return; }
+    clear();
     onSave({ skill, firearmId, dryFire, count, bestSec, typicalSec, parSec, cold, repTimes, notes });
   }
 
   return (
     <Sheet title={editing ? 'Edit Set' : 'Add Set'} onClose={onClose} dirty={dirty}
       onSaveRequest={validate() === null ? save : undefined}>
-      <FormProblem problem={problem} />
+      <FormProblem problem={problem} attempt={attempt} />
       <label className="field">Skill
         <select value={skill} onChange={(e) => setSkill(e.target.value as TimedSkill)}>
           {TIMED_SKILLS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}

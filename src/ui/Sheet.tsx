@@ -144,7 +144,7 @@ export function Sheet({ title, onClose, children, dirty = false, onSaveRequest, 
         {footer && <div className="sheet-foot">{footer}</div>}
       </div>
       {/* F-Universal-Guard: the shared "Discard changes?" confirm — same
-          component and wording as the screen-form ‹ Cancel button and App's
+          component and wording as the screen-form Cancel button and App's
           own nav guard. Keep editing stays put; Discard closes the sheet.
           Save-from-guard: when onSaveRequest is set the three-button variant
           appears (Save → Keep editing → Discard); otherwise two buttons only. */}
@@ -179,7 +179,7 @@ export function ConfirmSheet({ title, message, confirmLabel, cancelLabel = 'Canc
 }
 
 // F3: THE one "unsaved edits" confirm, with its wording defined exactly once.
-// Every place a dirty form can be abandoned — a form's ‹ Cancel button, a
+// Every place a dirty form can be abandoned — a form's Cancel button, a
 // tab-bar or sidebar tap, the browser's Back, and now every Sheet-hosted form
 // (backdrop tap / Esc / X) via the `dirty` prop — shows this same sheet, so
 // the user meets one consistent question no matter which door they leave through.

@@ -5,7 +5,7 @@
 //
 // Both desktop and mobile projects run this spec (see playwright.config.ts).
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, barCancel } from './helpers';
 import { TAKE_AIM_MINI_2026_08_03_NEWSTYLE } from '../tests/fixtures/practiscore-take-aim-mini-2026-08-03_newstyle.ts';
 import { TAKE_AIM_MINI_2026_08_03_OLDSTYLE } from '../tests/fixtures/practiscore-take-aim-mini-2026-08-03_oldstyle.ts';
 
@@ -56,7 +56,7 @@ test.describe('PractiScore new-style guide', () => {
     await expect(main.getByRole('textbox', { name: 'Results text' })).toBeVisible();
 
     // Leaving the screen: the Matches list count is unchanged — nothing was saved.
-    await main.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
     await expect(main.getByRole('heading', { name: 'Compete' })).toBeVisible();
     await expect(matchRows).toHaveCount(totalBefore);
   });

@@ -25,7 +25,7 @@ import { REMINDER_TEMPLATES, getReminderTemplate } from '../lib/reminderTemplate
 import { buildReminderIcs, icsFileName } from '../lib/ics.ts';
 import { deliverFile } from './deliverFile.ts';
 import { InfoTip } from './InfoTip.tsx';
-import { FormProblem } from './FormProblem.tsx';
+import { FormProblem, useFormProblem } from './FormProblem.tsx';
 import { ConfirmSheet, Sheet } from './Sheet.tsx';
 import { Icon } from './Icon.tsx';
 import type { View } from './nav.ts';
@@ -224,7 +224,7 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
   const [repeatMonths, setRepeatMonths] = useState(String(tpl?.defaultRepeatMonths ?? 3));
   const [everyRounds, setEveryRounds] = useState(tpl?.defaultEveryRounds ? String(tpl.defaultEveryRounds) : '');
 
-  const [problem, setProblem] = useState('');
+  const { problem, attempt, block, clear } = useFormProblem();
   const [confirming, setConfirming] = useState(false);
   const [initialSig, setInitialSig] = useState<string | null>(null);
 
@@ -344,7 +344,8 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
 
   async function persistForm(): Promise<boolean> {
     const p = saveProblem();
-    if (p) { setProblem(p); return false; }
+    if (p) { block(p); return false; }
+    clear();
     const now = Date.now();
     // Creating the link (spec §4): a brand-new reminder made via the optic's
     // "Set a battery reminder" button stamps its opticId straight away.
@@ -446,7 +447,7 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
           await putOne('optics', stampUpdate({ ...base, batteryLog: [...safeBatteryLog(base.batteryLog), entry] }, Date.now()));
         }
       } catch (e) {
-        setProblem(e instanceof Error
+        block(e instanceof Error
           ? `The battery log entry couldn't be saved, so this reminder wasn't marked done either: ${e.message}`
           : "The battery log entry couldn't be saved, so this reminder wasn't marked done either.");
         return;
@@ -461,7 +462,7 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
     try {
       await putOne('reminders', stampUpdate({ ...original, ...patch }, Date.now()));
     } catch (e) {
-      setProblem(e instanceof Error
+      block(e instanceof Error
         ? `The battery log entry was saved, but this reminder couldn't be marked done: ${e.message}. It's still due — tap Mark done again.`
         : "The battery log entry was saved, but this reminder couldn't be marked done. It's still due — tap Mark done again.");
       return;
@@ -502,7 +503,7 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
       // classic download-anchor everywhere else. See src/ui/deliverFile.ts.
       await deliverFile(blob, icsFileName(candidate), 'text/calendar');
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : 'That reminder could not be exported.');
+      block(e instanceof Error ? e.message : 'That reminder could not be exported.');
     }
   }
 
@@ -515,13 +516,13 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
   const paused = editing && original?.enabled === false;
 
   return (
-    <div className="screen">
+    <div className="screen" onChange={clear}>
       <Navbar title={editing ? 'Edit Reminder' : 'New Reminder'}>
-        <button className="back-btn" onClick={onCancel}>‹ Cancel</button>
+        <button className="back-btn" onClick={onCancel}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
       </Navbar>
       <h1 className="large-title">{editing ? 'Edit Reminder' : 'New Reminder'}</h1>
-      <FormProblem problem={problem} />
+      <FormProblem problem={problem} attempt={attempt} />
 
       <div className="card">
         <label className="field">Title
@@ -622,9 +623,9 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
         </button>
       )}
       {editing && (
-        <button className="button danger" style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
-          Delete Reminder
-        </button>
+        <div className="form-delete-group">
+          <button className="button danger" onClick={() => setConfirming(true)}>Delete Reminder</button>
+        </div>
       )}
 
       {confirming && (

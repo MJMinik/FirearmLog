@@ -18,7 +18,7 @@ import { ScreenError } from './ScreenState.tsx';
 import { InfoTip } from './InfoTip.tsx';
 import { Icon } from './Icon.tsx';
 import { SuggestField, noAutofillProps } from './SuggestField.tsx';
-import { FormProblem } from './FormProblem.tsx';
+import { FormProblem, useFormProblem } from './FormProblem.tsx';
 import { ownedGuns } from '../lib/gunStatus.ts';
 
 export function OpticsScreen({ refreshKey, onBack, openOpticForm, openReminderForm, openReminder }: {
@@ -266,7 +266,7 @@ function BatteryLogSheet({ optic, reminders, opticsOnSameGun, onClose, onSaved, 
 }) {
   const [date, setDate] = useState(todayKey());
   const [notes, setNotes] = useState('');
-  const [problem, setProblem] = useState('');
+  const { problem, attempt, block, clear } = useFormProblem();
   // F-Universal-Guard: notes typed or date moved off today → discard confirm.
   const dirty = useDirtyTracker({ date, notes });
 
@@ -288,7 +288,8 @@ function BatteryLogSheet({ optic, reminders, opticsOnSameGun, onClose, onSaved, 
   const moveNote = batteryChangeMoveNote(previewPatch);
 
   async function save() {
-    if (date === '') { setProblem('Pick a date for this battery change before saving.'); return; }
+    if (date === '') { block('Pick a date for this battery change before saving.'); return; }
+    clear();
     const entry = { date, notes: notes.trim() };
     const newLog = [...safeBatteryLog(optic.batteryLog), entry];
     // Write order (spec §4): the optic — the fact — first.
@@ -333,12 +334,12 @@ function BatteryLogSheet({ optic, reminders, opticsOnSameGun, onClose, onSaved, 
 
   return (
     <Sheet title="Log Battery Change" onClose={onClose} dirty={dirty} onSaveRequest={onSaveRequest}>
-      <FormProblem problem={problem} />
+      <FormProblem problem={problem} attempt={attempt} />
       <label className="field">Date
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <input type="date" value={date} onChange={(e) => { setDate(e.target.value); clear(); }} />
       </label>
       <label className="field">Notes (optional)
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="CR2032, etc."
+        <input value={notes} onChange={(e) => { setNotes(e.target.value); clear(); }} placeholder="CR2032, etc."
           {...noAutofillProps} name="fl-battery-notes" />
       </label>
       {moveNote && <p className="report-note">{moveNote}</p>}
@@ -370,7 +371,7 @@ export function OpticForm({ id, firearmId, onSaved, onCancel, onDirtyChange, onS
   // gun form's field.
   const [pricePaid, setPricePaid] = useState('');
   const [notes, setNotes] = useState('');
-  const [problem, setProblem] = useState('');
+  const { problem, attempt, block, clear } = useFormProblem();
   const [confirming, setConfirming] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   // AUDIT FIX (July 20 2026): gate the dirty baseline on the async load so
@@ -421,7 +422,8 @@ export function OpticForm({ id, firearmId, onSaved, onCancel, onDirtyChange, onS
 
   async function persistForm(): Promise<boolean> {
     const p = saveProblem();
-    if (p) { setProblem(p); return false; }
+    if (p) { block(p); return false; }
+    clear();
     const pp = pricePaid.trim() === '' ? null : Number(pricePaid);
     const fields = {
       firearmId: firearmIdSel, make: make.trim(), model: model.trim(),
@@ -473,9 +475,9 @@ export function OpticForm({ id, firearmId, onSaved, onCancel, onDirtyChange, onS
   );
 
   return (
-    <div className="screen">
+    <div className="screen" onChange={clear}>
       <Navbar title={original ? 'Edit Optic' : 'New Optic'}>
-        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
       </Navbar>
       {discarding && (
@@ -485,7 +487,7 @@ export function OpticForm({ id, firearmId, onSaved, onCancel, onDirtyChange, onS
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
       <h1 className="large-title">{original ? 'Edit Optic' : 'New Optic'}</h1>
-      <FormProblem problem={problem} />
+      <FormProblem problem={problem} attempt={attempt} />
       <div className="card">
         <label className="field">Firearm
           <select value={firearmIdSel} onChange={(e) => setFirearmIdSel(e.target.value)}>
@@ -532,9 +534,9 @@ export function OpticForm({ id, firearmId, onSaved, onCancel, onDirtyChange, onS
           navbar Save above and the "Save ammo"/"Save match" family). */}
       <button className="button" onClick={() => void save()}>{original ? 'Save changes' : 'Save optic'}</button>
       {original && (
-        <button className="button danger" style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
-          Delete Optic
-        </button>
+        <div className="form-delete-group">
+          <button className="button danger" onClick={() => setConfirming(true)}>Delete Optic</button>
+        </div>
       )}
       {confirming && (
         <ConfirmSheet

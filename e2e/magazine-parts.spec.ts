@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection } from './helpers';
+import { seedDemo, gotoTab, gotoSection, barCancel } from './helpers';
 
 // Magazine parts (spec v4, 30 Nov 2026): a page for each magazine, a parts
 // change form (one magazine or a batch), the neutral "Recommended" word at an
@@ -178,7 +178,7 @@ test.describe('Magazine page and the parts change form', () => {
     await expect(main(page).getByText(/^Spring: no replacement logged, [\d,]+ rounds on this magazine$/)).toBeVisible();
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Edit Magazine' })).toBeVisible();
-    await page.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
     await expect(page.getByRole('heading', { name: 'DR9-1', exact: true })).toBeVisible();
   });
 
@@ -406,7 +406,8 @@ test.describe('Recommended, intervals and Home', () => {
     await expect(row).toHaveCount(0);
     // The whole card is gone: the parts row was its only item.
     await expect(page.getByRole('heading', { name: 'Needs Attention' })).toHaveCount(0);
-    expect((await idbOne<{ value: Record<string, string> }>(page, 'meta', 'dismissedAlerts'))?.value['magpart:m1:spring']).toBe('e1');
+    // The row can vanish a beat before the write reaches IndexedDB, so poll rather than read once.
+    await expect.poll(async () => (await idbOne<{ value: Record<string, string> }>(page, 'meta', 'dismissedAlerts'))?.value['magpart:m1:spring']).toBe('e1');
 
     // 50 more rounds through a match: still hidden (the token is the entry, not the count).
     await logMatch(page, 'Dismiss Match', '50', ['M01']);
@@ -533,7 +534,7 @@ test.describe('Costs, CSV, Edit and delete', () => {
     await expect(page.getByRole('button', { name: /Your intervals for this magazine/ })).toHaveAttribute('aria-expanded', 'false');
     await page.getByLabel('Make (optional)').fill('Atlas');
     // A Make-only edit is a real change: Cancel asks first.
-    await page.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
     await expect(page.getByText('Your edits on this screen will be lost.')).toBeVisible();
     await page.getByRole('button', { name: 'Keep editing' }).click();
 

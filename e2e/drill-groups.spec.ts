@@ -254,7 +254,7 @@ test.describe('Pick Drills sheet: Close and Add stay reachable', () => {
     await scrollBody(sheet);
     await footerCheck('200% text, 320 wide');
     await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
-    // Escape still closes it, with the picked drill unsaved asking first.
+    // Adding the picked drill closes the sheet.
     await sheet.getByRole('button', { name: 'Add 1 Drill' }).click();
     await expect(sheet).toBeHidden();
   });

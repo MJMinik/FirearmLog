@@ -454,6 +454,11 @@ input, select, textarea, button { font-size: max(16px, 1rem); font-family: inher
    same way. */
 .button[aria-disabled='true'] { opacity: 0.5; cursor: default; }
 
+/* The destructive action of an edit form sits alone at the very end, clearly apart
+   from the Save above it (Apple's Contacts edit screen). Padding, not margin, so
+   the gap cannot collapse; 40px plus the button's own spacing is well over 32px. */
+.form-delete-group { padding-top: 40px; }
+
 /* IMPORT_PICKER_AND_CORRECT_NUMBER_SPEC.md §1 (19 Aug 2026): the Steel
    adoption question's two answer buttons. Before this, "Yes — it's mine"
    wore the app's ordinary .button (solid accent) and "Not mine" wore
@@ -721,14 +726,32 @@ html .screen-overlay .navbar { padding-top: env(safe-area-inset-top); }
 /* Progressive-disclosure reveal (shared Reveal component) */
 .reveal-toggle { font-weight: 600; }
 .reveal-body { margin-top: 8px; }
-.form-problem { color: var(--danger-text); margin: -4px 0 12px; font-size: var(--fs-subhead); }
+.form-problem { color: var(--danger-text); margin: -4px 0 12px; }
 /* Inline per-field validation errors (spec 2026-07-22). The .invalid modifier
    borders the field in danger-deep; .field-error carries the message below
    the input so it is always proximate to what needs fixing. */
 .field.invalid > input, .field.invalid > select, .field.invalid > textarea {
   border-color: var(--danger-deep);
 }
-.field-error { color: var(--danger-text); font-size: var(--fs-footnote); margin-top: 4px; }
+/* One look for every validation message: body size, semibold, a filled
+   exclamation circle in front (so colour is never the only signal). The icon
+   is 1.3em tall to match the line, so it sits on the first line when the
+   message wraps at 320px or 200% text. */
+.field-error, .form-problem {
+  display: flex; align-items: flex-start; gap: 6px;
+  color: var(--danger-text); font-size: var(--fs-body); font-weight: 600; line-height: 1.3;
+}
+/* One spacing rule for every field message: 6px above, 12px below. After a field it also closes the gap the field's own margin would open. */
+.field-error { margin: 6px 0 12px; }
+.field:has(+ .field-error) { margin-bottom: 0; }
+.field-error > span, .form-problem > span { min-width: 0; overflow-wrap: anywhere; }
+.problem-icon { flex: none; width: 1.1em; height: 1.1em; margin-top: 0.1em; }
+/* A GROUP error (guns, ammo, a match stage...): the form puts .problem-group on
+   the one container it means, only while that group is in error. Named, never
+   guessed from the message's parent. 2px, not 1.5: Chrome snaps a 1.5px outline
+   down to 1px on most screens. */
+.problem-group { outline: 2px solid var(--danger-deep); outline-offset: 0; border-radius: 12px; }
+.problem-group-pad { padding: 8px; }
 /* (required) label suffix — muted so it doesn't compete with the label text */
 .field-required-marker { color: var(--text-dim); font-weight: 400; white-space: nowrap; }
 
@@ -781,6 +804,7 @@ html .screen-overlay .navbar { padding-top: env(safe-area-inset-top); }
 }
 .gun-toggle.on { opacity: 1; font-weight: 600; }
 .gun-toggle.on::before { content: '\2713'; color: var(--accent-ink); } /* ✓ check */
+.rounds-input[aria-invalid="true"] { border-color: var(--danger-deep); }
 .rounds-input {
   width: 96px; min-height: 44px; border: 1px solid var(--field-border); border-radius: 10px;
   background: var(--bg); color: var(--text); padding: 8px 10px; text-align: right;
@@ -1700,7 +1724,7 @@ svg text { -webkit-user-select: none; user-select: none; }
    sentence's second line down and left a hole in the paragraph. */
 .tempo-peak .link-btn { display: block; padding-left: 0; text-align: left; }
 .tempo-peak-edited { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.tempo-peak-edited .tempo-peak { flex: 1 1 200px; }
+.tempo-peak-edited .tempo-peak, .tempo-peak-edited .field-error { flex: 1 1 200px; margin-top: 0; }
 /* The mark that a typed peak is in use. Warning-text amber: readable as text
    in both schemes (about 6:1 on the light card, higher on the dark one), and
    a different colour and weight from everything around it. */

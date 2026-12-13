@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, barCancel } from './helpers';
 
 // Batch 4b — interaction & navigation state safety.
 
@@ -8,24 +8,24 @@ test.describe('Dirty-form discard confirm (M4)', () => {
     await seedDemo(page);
     await gotoTab(page, 'Compete');
 
-    // Pristine: ‹ Cancel leaves immediately, no confirm.
+    // Pristine: Cancel leaves immediately, no confirm.
     await page.getByRole('button', { name: '+ Log Match' }).click();
     await expect(page.getByRole('heading', { name: 'Log Match' })).toBeVisible();
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    await barCancel(page).click();
     await expect(page.getByRole('heading', { name: 'Log Match' })).toHaveCount(0);
 
-    // Dirty: type a name, then ‹ Cancel → the discard confirm appears.
+    // Dirty: type a name, then Cancel → the discard confirm appears.
     await page.getByRole('button', { name: '+ Log Match' }).click();
     await page.getByLabel('What this match is called').fill('Unsaved Match');
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    await barCancel(page).click();
     await expect(page.getByRole('heading', { name: 'Discard changes?' })).toBeVisible();
 
     // Keep editing → back on the form with the text intact.
     await page.getByRole('button', { name: 'Keep editing' }).click();
     await expect(page.getByLabel('What this match is called')).toHaveValue('Unsaved Match');
 
-    // ‹ Cancel again → Discard → leaves the form.
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    // Cancel again → Discard → leaves the form.
+    await barCancel(page).click();
     await page.getByRole('button', { name: 'Discard' }).click();
     await expect(page.getByRole('heading', { name: 'Log Match' })).toHaveCount(0);
   });
@@ -39,12 +39,12 @@ test.describe('Dirty guard fires on button-only edits (F1)', () => {
     await expect(page.getByRole('heading', { name: 'Log Session' })).toBeVisible();
 
     // Toggle ONE gun on — a pure <button> edit that fires no `change` event, so
-    // before F1 the bubbled-onChange guard never saw it and ‹ Cancel left silently.
+    // before F1 the bubbled-onChange guard never saw it and Cancel left silently.
     const gunsCard = page.getByTestId('session-guns-card');
     await gunsCard.locator('button.gun-toggle').first().click();
 
-    // ‹ Cancel must now confirm before discarding that toggle-only edit.
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    // Cancel must now confirm before discarding that toggle-only edit.
+    await barCancel(page).click();
     await expect(page.getByRole('heading', { name: 'Discard changes?' })).toBeVisible();
 
     // Keep editing → still on the form (nothing was discarded).
@@ -56,7 +56,7 @@ test.describe('Dirty guard fires on button-only edits (F1)', () => {
 test.describe('Unsaved-changes guard on every exit (F3)', () => {
   // F3 closed the two exits that used to bypass Log Session's discard confirm:
   // the tab bar / desktop sidebar, and the browser's Back button. All exits now
-  // show the ONE shared Discard-changes? sheet the ‹ Cancel button always had.
+  // show the ONE shared Discard-changes? sheet the Cancel button always had.
 
   async function openDirtySession(page: import('@playwright/test').Page) {
     await gotoTab(page, 'Log');
@@ -132,7 +132,7 @@ test.describe('Unsaved-changes guard on every exit (F3)', () => {
     await page.getByTestId('session-malfs-card').getByRole('button', { name: 'Log a malfunction', exact: true }).click();
     // A pure click-only edit — no field typed, no change event bubbles.
     await page.getByRole('button', { name: '+ Add Malfunction' }).click();
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    await barCancel(page).click();
     await expect(page.getByRole('heading', { name: 'Discard changes?' })).toBeVisible();
     await page.getByRole('button', { name: 'Discard' }).click();
     await expect(page.getByRole('heading', { name: 'Log Session' })).toHaveCount(0);
@@ -153,7 +153,7 @@ test.describe('Unsaved-changes guard on every exit (F3)', () => {
 test.describe('Unsaved-changes guard parity — Match & Classifier (F3 follow-on)', () => {
   // F3 wired Log Session's dirty state up to App so tab-bar / sidebar / browser
   // Back exits get the Discard-changes? sheet. Match and Classifier had the
-  // sheet on their own ‹ Cancel but never reported dirty upward, so those same
+  // sheet on their own Cancel but never reported dirty upward, so those same
   // exits silently destroyed a half-entered match. This locks the parity shut.
 
   test('a dirty Log Match guards a tab-bar exit and browser Back', async ({ page }) => {
@@ -191,7 +191,7 @@ test.describe('Unsaved-changes guard parity — Match & Classifier (F3 follow-on
     // A pure <button> edit — no change event bubbles, so before this fix the
     // bubbled-onChange watcher never saw it.
     await page.getByRole('button', { name: '+ Add Stage' }).click();
-    await page.getByRole('main').getByRole('button', { name: 'Cancel' }).click();
+    await barCancel(page).click();
     await expect(page.getByRole('heading', { name: 'Discard changes?' })).toBeVisible();
     await page.getByRole('button', { name: 'Discard' }).click();
     await expect(page.getByRole('heading', { name: 'Log Match' })).toHaveCount(0);

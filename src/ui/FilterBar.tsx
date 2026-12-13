@@ -53,9 +53,9 @@ export function LogFilterBar({ value, onChange, firearms, shown, total }: {
       )}
       {open && (
         <Sheet title="Search & Filter" onClose={() => setOpen(false)}>
-          <label className="field">Search everything — places, guns, drills, instructors, match names, notes
+          <label className="field">Search everything: places, guns, drills, instructors, match names, notes
             <SearchInput value={value.query} onChange={(v) => set('query', v)} placeholder="Type to search"
-              ariaLabel="Search everything — places, guns, drills, instructors, match names, notes" />
+              ariaLabel="Search everything: places, guns, drills, instructors, match names, notes" />
           </label>
           <div className="field-row">
             <label className="field small">From

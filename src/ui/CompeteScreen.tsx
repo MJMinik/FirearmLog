@@ -22,7 +22,7 @@ import { ClassificationGrid } from './ClassificationGrid.tsx';
 import type { View } from './nav.ts';
 import { ConfirmSheet, DiscardChangesSheet, Sheet } from './Sheet.tsx';
 import { InfoTip } from './InfoTip.tsx';
-import { FormProblem } from './FormProblem.tsx';
+import { FormProblem, useFormProblem } from './FormProblem.tsx';
 import { MediaField, commitMedia } from './MediaField.tsx';
 import type { StagedFile } from './MediaField.tsx';
 import { noAutofillProps } from './SuggestField.tsx';
@@ -262,7 +262,7 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
   id?: string; onSaved: () => void; onCancel: () => void;
   // F3 parity: reports unsaved-edits state up to App, so the exits App owns
   // (tab bar, sidebar, browser Back) show the same Discard-changes? guard this
-  // form's own ‹ Cancel uses. Must be reference-stable (useCallback in App).
+  // form's own Cancel uses. Must be reference-stable (useCallback in App).
   onDirtyChange?: (dirty: boolean) => void;
   // Save-from-discard: reports a persist function when the form is valid, null
   // when invalid or unmounted, so App's DiscardChangesSheet can show Save.
@@ -277,7 +277,7 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
   const [percent, setPercent] = useState('');
   const [notes, setNotes] = useState('');
   const [confirming, setConfirming] = useState(false);
-  const [problem, setProblem] = useState('');
+  const { problem, attempt, block, clear } = useFormProblem();
   const [discarding, setDiscarding] = useState(false);
   const [touched, setTouched] = useState(false); // M4: any real user edit (bubbled change)
   const [existingMedia, setExistingMedia] = useState<Media[]>([]);
@@ -331,7 +331,8 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
 
   async function persistForm(): Promise<boolean> {
     const p = saveProblem();
-    if (p) { setProblem(p); return false; }
+    if (p) { block(p); return false; }
+    clear();
     const pct = percent.trim() === '' ? null : Number(percent);
     const hfNum = hf.trim() === '' ? null : Number(hf);
     const fields = {
@@ -383,13 +384,13 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
 
 
   return (
-    <div className="screen" onChange={() => setTouched(true)}>
+    <div className="screen" onChange={() => { setTouched(true); clear(); }}>
       <Navbar title={original ? 'Edit Classifier' : 'Log Classifier'}>
-        <button className="back-btn" onClick={() => (touched ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => (touched ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
       </Navbar>
       <h1 className="large-title">{original ? 'Edit Classifier' : 'Log Classifier'}</h1>
-      <FormProblem problem={problem} />
+      <FormProblem problem={problem} attempt={attempt} />
       {discarding && (
         <DiscardChangesSheet
           // Clear App's dirty flag BEFORE leaving: onCancel is history.back(),
@@ -397,7 +398,7 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
           // still-dirty form and show a SECOND sheet on top of this one.
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}
           onClose={() => setDiscarding(false)}
-          // Local ‹ Cancel sheet uses full save() so post-save navigation runs.
+          // Local Cancel sheet uses full save() so post-save navigation runs.
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
       <div className="card">
@@ -441,10 +442,9 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
         newFiles={newFiles} setNewFiles={(fn) => { setTouched(true); setNewFiles(fn); }} />
       <button className="button" onClick={() => void save()}>{original ? 'Save changes' : 'Save classifier'}</button>
       {original && (
-        <>
-          <div style={{ height: 8 }} />
+        <div className="form-delete-group">
           <button className="button danger" onClick={() => setConfirming(true)}>Delete Classifier</button>
-        </>
+        </div>
       )}
       {confirming && (
         <ConfirmSheet title="Delete this classifier?"

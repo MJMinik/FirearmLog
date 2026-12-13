@@ -14,7 +14,7 @@ import { createMagazine, deleteMagazine, updateMagazine } from '../lib/magazineW
 import { runOnce } from '../lib/singleFlight.ts';
 import { MSG_SAVE_FAILED } from '../lib/waitingLock.ts';
 import { InfoTip } from './InfoTip.tsx';
-import { FormProblem } from './FormProblem.tsx';
+import { FormProblem, useFormProblem } from './FormProblem.tsx';
 import { ConfirmSheet, DiscardChangesSheet } from './Sheet.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
 import { ScreenError } from './ScreenState.tsx';
@@ -23,6 +23,7 @@ import { Icon } from './Icon.tsx';
 import { noAutofillProps } from './SuggestField.tsx';
 import { ListSearch, matchesQuery } from './ListSearch.tsx';
 import { ownedGuns } from '../lib/gunStatus.ts';
+import { InlineProblem } from './InlineProblem.tsx';
 
 export function MagazinesScreen({ refreshKey, onBack, openForm, openDetail, openPartsForm }: {
   refreshKey: number; onBack: () => void; openForm: (id?: string) => void;
@@ -152,7 +153,7 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
   // A load that THROWS is not a missing record: it gets Retry, not "no longer exists".
   const [loadError, setLoadError] = useState(false);
   const [nonce, setNonce] = useState(0);
-  const [problem, setProblem] = useState('');
+  const { problem, attempt, block, clear } = useFormProblem();
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   // Set before the first await, so a second tap that lands before a re-render is turned away.
@@ -160,7 +161,7 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
   const deleting = useRef(false);
   // Latched after a save or delete that worked: the screen is on its way out.
   const leaving = useRef(false);
-  // F-Universal-Guard: guard the ‹ Cancel exit + report dirty upstream for the
+  // F-Universal-Guard: guard the Cancel exit + report dirty upstream for the
   // browser Back / tab-bar exits (App owns the shared discard sheet there).
   const [discarding, setDiscarding] = useState(false);
   // AUDIT FIX (July 20 2026): wait for the getOne load before seeding the
@@ -225,7 +226,7 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
         return done;
       } catch (e) {
         console.error('Magazine save failed', e);
-        setProblem(MSG_SAVE_FAILED);
+        block(MSG_SAVE_FAILED);
         setSaving(false);
         return false;
       }
@@ -235,16 +236,17 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
   async function persistOnce(): Promise<boolean> {
     const p = saveProblem();
     if (p) {
-      setProblem(p);
+      block(p);
       // The message is about one of the interval boxes: open them so it sits next to the box.
       if (p === INTERVAL_PROBLEM) setIvOpen(true);
       return false;
     }
+    clear();
     const rounds = Number(totalRounds);
     if (editing && !original) {
       // A missing id (or a save before the load finished) must NEVER fall into
       // the create branch: it would add a second, empty-history magazine.
-      setProblem('That magazine is no longer in your log.');
+      block('That magazine is no longer in your log.');
       return false;
     }
     if (original) {
@@ -254,14 +256,14 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
       // written back from this possibly stale copy.
       const edit = magazineEditFromForm(original, { label, gunIds, active, totalRounds, notes, make, intervals: ivBuilt });
       const r = await updateMagazine(original.id, () => edit);
-      if (!r.ok) { setProblem(r.message); return false; }
+      if (!r.ok) { block(r.message); return false; }
     } else {
       const r = await createMagazine({
         label: label.trim(), firearmIds: gunIds, active, totalRounds: rounds, notes: notes.trim(),
         ...(make.trim() ? { make: make.trim() } : {}),
         ...(ivBuilt && Object.keys(ivBuilt).length > 0 ? { partIntervals: ivBuilt } : {}),
       });
-      if (!r.ok) { setProblem(r.message); return false; }
+      if (!r.ok) { block(r.message); return false; }
     }
     onDirtyChange?.(false);
     return true;
@@ -295,9 +297,9 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
       let r;
       try { r = await deleteMagazine(mid); } catch (e) {
         console.error('Magazine delete failed', e);
-        setConfirming(false); setProblem(MSG_SAVE_FAILED); return;
+        setConfirming(false); block(MSG_SAVE_FAILED); return;
       }
-      if (!r.ok) { setConfirming(false); setProblem(r.message); return; }
+      if (!r.ok) { setConfirming(false); block(r.message); return; }
       onDirtyChange?.(false);
       leaving.current = true;
       // The two-step back is right only when THIS call removed the record. If it was
@@ -317,9 +319,9 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
   if (loadError) return <ScreenError onRetry={() => setNonce((n) => n + 1)} />;
 
   return (
-    <div className="screen">
+    <div className="screen" onChange={clear}>
       <Navbar title={original ? 'Edit Magazine' : 'New Magazine'}>
-        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" disabled={saving} aria-disabled={saving} onClick={() => void save()}>
           {saving ? 'Saving…' : 'Save'}
         </button>
@@ -331,7 +333,7 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
       <h1 className="large-title">{original ? 'Edit Magazine' : 'New Magazine'}</h1>
-      <FormProblem problem={problem} />
+      <FormProblem problem={problem} attempt={attempt} />
       <div className="card">
         <label className="field">Label
           <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="A01" />
@@ -395,7 +397,7 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
             <p className="report-note" style={{ marginTop: 0 }}>
               A blank box uses your general interval from Settings. Clearing the general one turns it off for every magazine.
             </p>
-            {problem === INTERVAL_PROBLEM && <p className="form-problem">{problem}</p>}
+            {problem === INTERVAL_PROBLEM && <InlineProblem kind="form" role="">{problem}</InlineProblem>}
             {([
               ['Spring', ivSpring, setIvSpring], ['Follower', ivFollower, setIvFollower],
               ['Tube', ivTube, setIvTube], ['Base pad', ivBasepad, setIvBasepad],
@@ -414,9 +416,9 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
         {saving ? 'Saving…' : original ? 'Save changes' : 'Save magazine'}
       </button>
       {original && !hasHistory && (
-        <button className="button danger" style={{ marginTop: 8 }} onClick={() => setConfirming(true)}>
-          Delete Magazine
-        </button>
+        <div className="form-delete-group">
+          <button className="button danger" onClick={() => setConfirming(true)}>Delete Magazine</button>
+        </div>
       )}
       {original && hasHistory && (
         <p className="report-note" style={{ marginTop: 12 }}>

@@ -745,7 +745,7 @@ export function PractiScoreImport({ onCancel, onSaved }: {
   return (
     <div className="screen">
       <Navbar title="Import from PractiScore">
-        <button className="back-btn" onClick={() => { if (saveGateRef.current) return; onCancel(); }}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => { if (saveGateRef.current) return; onCancel(); }}>Cancel</button>
         <span />
       </Navbar>
       <h1 className="large-title">Import from PractiScore</h1>

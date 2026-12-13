@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoSection, gotoTab } from './helpers';
+import { seedDemo, gotoSection, gotoTab, barCancel } from './helpers';
 
 // Reminders feature (spec §6 / §6b LOCKED). These run on both projects (desktop
 // sidebar + phone More), so the two-tier Home model and the section grouping are
@@ -138,7 +138,7 @@ test('Add to Calendar exists for a date reminder and is absent for a round-count
   await main.getByText('Cal Batt').click();
   await expect(main.getByRole('heading', { name: 'Edit Reminder' })).toBeVisible();
   await expect(main.getByRole('button', { name: 'Add to Calendar' })).toBeVisible();
-  await main.getByRole('button', { name: '‹ Cancel' }).click();
+  await barCancel(page).click();
 
   // The round-count reminder has no date to export — no button.
   await expect(main.getByRole('heading', { name: 'Reminders' }).first()).toBeVisible();

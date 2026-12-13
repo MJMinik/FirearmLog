@@ -1158,9 +1158,6 @@ test.describe('Tempo trainer: visual review fixes', () => {
     const start = (await startBtn(page).boundingBox())!;
     const drawTop = await y('input[aria-describedby*="tempo-"]');
     expect(start.y).toBeLessThan(drawTop);
-    // Measured for the report: the distance from the top of the page to Start.
-    const top = await startBtn(page).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
-    console.log(`Start button page offset: ${Math.round(top)} px`);
   });
 
   test('M8: an invalid peak is said once, and the Draw field is not described by it', async ({ page }) => {
@@ -1212,6 +1209,63 @@ test.describe('Tempo trainer: visual review fixes', () => {
       await drawField(page).fill('1');
     }
     await page.emulateMedia({ colorScheme: null });
+  });
+
+  test('M9c: the peak line is ONE live region that stays mounted from valid to invalid and back (a screen reader keeps announcing it)', async ({ page }) => {
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await main(page).getByRole('button', { name: 'Use my own figure' }).click();
+    await peakField(page).fill('9.2');
+    const line = main(page).locator('#tempo-peak-line');
+    await expect(line).toContainText('Peak time');
+    await line.evaluate((el) => { (el as unknown as Record<string, unknown>).__kept = 'same node'; });
+    const kept = () => line.evaluate((el) => (el as unknown as Record<string, unknown>).__kept ?? null);
+    await peakField(page).fill('0.5');
+    await expect(line).toHaveText(/Type a peak of/);
+    expect(await kept(), 'the same <p> after valid -> invalid').toBe('same node');
+    await peakField(page).fill('9.2');
+    await expect(line).toContainText('Peak time');
+    expect(await kept(), 'the same <p> after invalid -> valid').toBe('same node');
+    await expect(line).toHaveAttribute('role', 'status');
+    // The Draw message does not interrupt typing: no alert role while the shooter is still entering a figure.
+    await drawField(page).fill('99');
+    await expect(main(page).locator('#tempo-draw-error')).toBeVisible();
+    expect(await main(page).locator('#tempo-draw-error').getAttribute('role')).toBeNull();
+  });
+
+  test('M9b: the peak and draw messages wear the shared look, are announced once, and nothing is boxed in red', async ({ page }) => {
+    await seedDemo(page);
+    await openTempo(page, 'Smoke & Hope');
+    await main(page).getByRole('button', { name: 'Use my own figure' }).click();
+    await peakField(page).fill('0.5');
+    const msg = main(page).locator('#tempo-peak-line');
+    await expect(msg).toHaveText(/Type a peak of/);
+    await expect(main(page).locator('[id="tempo-peak-line"]')).toHaveCount(1);
+    const look = await msg.evaluate((el) => {
+      const probe = document.createElement('span'); probe.style.fontSize = 'var(--fs-body)'; document.body.appendChild(probe);
+      const body = getComputedStyle(probe).fontSize; probe.remove();
+      const cs = getComputedStyle(el);
+      const svg = el.querySelector('svg.problem-icon');
+      return { size: cs.fontSize, body, weight: Number(cs.fontWeight), icon: !!svg, hidden: svg?.getAttribute('aria-hidden'), role: el.getAttribute('role'),
+        wrapOutline: getComputedStyle(el.closest('.tempo-peak-edited')!).outlineStyle, ownOutline: cs.outlineStyle };
+    });
+    expect(look.size).toBe(look.body);
+    expect(look.weight).toBeGreaterThanOrEqual(600);
+    expect(look.icon).toBe(true);
+    expect(look.hidden).toBe('true');
+    expect(look.role).toBe('status');
+    expect(look.wrapOutline, 'no red box round the message and Reset button').toBe('none');
+    expect(look.ownOutline).toBe('none');
+    await expect(peakField(page)).toHaveAttribute('aria-invalid', 'true');
+    await expect(peakField(page)).toHaveAttribute('aria-describedby', 'tempo-peak-line');
+    // The Draw message sits outside its label, so it is read once and tapping it does not open the keyboard.
+    await peakField(page).fill('9.2');
+    await drawField(page).fill('99');
+    const draw = main(page).locator('#tempo-draw-error');
+    await expect(draw).toBeVisible();
+    expect(await draw.evaluate((el) => el.closest('label'))).toBeNull();
+    expect(await draw.evaluate((el) => el.querySelectorAll('svg.problem-icon').length)).toBe(1);
+    expect(await drawField(page).getAttribute('aria-describedby')).toContain('tempo-draw-error');
   });
 
   test('M10: a blocked Start looks blocked, and its reason is said once in the console', async ({ page }) => {
@@ -1332,7 +1386,6 @@ test.describe('Tempo trainer: the pinned Start bar', () => {
     const barBox = (await bar(page).boundingBox())!;
     expect(barBox.y + barBox.height, 'the bar rests on the tab bar: not under it').toBeLessThanOrEqual(t.y + 1);
     expect(t.y - (barBox.y + barBox.height), 'and with no gap').toBeLessThanOrEqual(1);
-    console.log(`pinned bar: height ${Math.round(barBox.height)}, button ${Math.round(b.width)}x${Math.round(b.height)}, top of button ${Math.round(b.y)} of ${vh}`);
     await expect(bar(page)).toContainText('B · 2.91 s');
     // Pinned, not just placed: after scrolling part-way down (console still off screen) it has not moved.
     const before = (await barBtn(page).boundingBox())!.y;

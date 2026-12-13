@@ -27,6 +27,7 @@ import { partLine, recommendedLine } from '../lib/magPartsForm.ts';
 import { NotFound } from './NotFound.tsx';
 import { LoadingBody, ScreenError, syncTitleToHeading } from './ScreenState.tsx';
 import type { View } from './nav.ts';
+import { InlineProblem } from './InlineProblem.tsx';
 
 const rds = (n: number) => n.toLocaleString();
 const money = (n: number) => '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -213,7 +214,7 @@ export function MagazineDetail({ id, refreshKey, onBack, onEdit, onLogChange, on
         <button className="navbar-action" onClick={onEdit}>Edit</button>
       </Navbar>
       <h1 className="large-title">{mag.label}{mag.active ? '' : ' (retired)'}</h1>
-      {problem && <p className="form-problem" role="alert">{problem}</p>}
+      {problem && <InlineProblem kind="form">{problem}</InlineProblem>}
       <p className="sr-only" role="status">{dismissNote}</p>
 
       {/* The headline figures as stat tiles, the same component the gun page

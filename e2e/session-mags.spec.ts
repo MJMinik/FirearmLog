@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection, openGunsSection } from './helpers';
+import { seedDemo, gotoTab, gotoSection, openGunsSection, barCancel } from './helpers';
 
 // Per-session magazine tracking (spec July 22 2026). The session form grows a
 // quiet per-gun "Magazines" disclosure — hidden the same way ammo and drills
@@ -284,11 +284,11 @@ test.describe('Per-session magazine tracking', () => {
     await expect(page.locator('button.gun-toggle', { hasText: 'DR9-1' })).toHaveAttribute('aria-pressed', 'false');
     await expect(page.locator('button.gun-toggle', { hasText: 'DR9-2' })).toHaveAttribute('aria-pressed', 'false');
 
-    // Hide, then ‹ Cancel: merely opening/closing the section must not dirty
+    // Hide, then Cancel: merely opening/closing the section must not dirty
     // the form, so Cancel exits directly with NO discard sheet.
     await disclosure.click();
     await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
-    await page.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
     await expect(page.getByRole('dialog', { name: 'Discard changes?' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
   });
@@ -325,7 +325,7 @@ test.describe('Per-session magazine tracking', () => {
     for (const label of ALL_MAGS) {
       await expect(page.locator('button.gun-toggle', { hasText: label })).toHaveAttribute('aria-pressed', 'false');
     }
-    await page.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
     // Skipping the section once must not destroy the offer: the NEXT new
@@ -417,7 +417,7 @@ test.describe('Per-session magazine tracking', () => {
     await magSection.locator('.checklist-disclosure').click();
     await expect(magSection.locator('select')).toHaveValue('mud');
     await expect(magSection.getByRole('button', { name: /^Flag for cleaning…/ })).toHaveCount(0);
-    await page.getByRole('button', { name: '‹ Cancel' }).click();
+    await barCancel(page).click();
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
     // Home's Needs Attention card picks up the tag as a "needs cleaning" row,

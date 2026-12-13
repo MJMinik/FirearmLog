@@ -13,9 +13,10 @@ import { coachMarkDismissals, dismissCoachMark } from '../lib/coachMarks.ts';
 import { newId } from '../lib/id.ts';
 import { stampNew, stampUpdate } from '../lib/stamps.ts';
 import { suggestReferenceMatch, type ReferenceEntry } from '../lib/referenceData.ts';
-import { FieldProblem, type SaveProblem } from './FieldProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
 import { noAutofillProps } from './SuggestField.tsx';
 import { Reveal } from './Reveal.tsx';
+import { revealProblem } from './revealProblem.ts';
 
 export function GunForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }: {
   id?: string; onSaved: (gunId: string) => void; onCancel: () => void;
@@ -27,7 +28,7 @@ export function GunForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }:
 }) {
   const editing = id !== undefined;
   const [original, setOriginal] = useState<Firearm | null>(null);
-  // F-Universal-Guard (July 20 2026): the ‹ Cancel button + browser Back / tab-bar
+  // F-Universal-Guard (July 20 2026): the Cancel button + browser Back / tab-bar
   // exit all show the shared Discard-changes? sheet if the form is dirty.
   const [discarding, setDiscarding] = useState(false);
   const [name, setName] = useState('');
@@ -260,22 +261,24 @@ export function GunForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }:
   // Persist the form's current state. Returns the saved gun id on success, null
   // on validation failure (which also sets the problem message). Used by both the
   // Save button (which then navigates via onSaved) and the nav-guard sheet's Save.
+  // Bumped by a blocked save whose message sits under "More details", so the section opens itself even if it was collapsed again.
+  const [moreKey, setMoreKey] = useState(0);
   async function persistForm(): Promise<string | null> {
     const p = saveProblem();
     if (p) {
-      setProblem(p);
+      setProblem((prev) => blocked(prev, p));
       const fieldRef =
         p.field === 'startCount' ? startCountFieldRef :
         p.field === 'deepClean' ? deepCleanFieldRef :
         p.field === 'recoilSpring' ? recoilSpringFieldRef :
         p.field === 'pricePaid' ? pricePaidFieldRef :
         nameFieldRef;
-      setTimeout(() => {
-        fieldRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        fieldRef.current?.focus();
-      }, 0);
+      // The fields under "More details" must be on screen before the message is revealed.
+      if (p.field !== 'name') setMoreKey((k) => k + 1);
+      revealProblem(`gun-${p.field.toLowerCase()}-err`, { focus: () => fieldRef.current });
       return null;
     }
+    setProblem(null);
     // Commit derived name if name field was blank
     const effectiveName = name.trim() || derivedName;
     const start = Number(startCount);
@@ -334,14 +337,14 @@ export function GunForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }:
   return (
     <div className="screen">
       <Navbar title={editing ? 'Edit Gun' : 'New Gun'}>
-        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>‹ Cancel</button>
+        <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
       </Navbar>
       {discarding && (
         <DiscardChangesSheet
           onConfirm={() => { onDirtyChange?.(false); onCancel(); }}
           onClose={() => setDiscarding(false)}
-          // Local ‹ Cancel sheet uses full save() so post-save navigation runs.
+          // Local Cancel sheet uses full save() so post-save navigation runs.
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
       {/* Session 59: anchored right under the navbar, arrow up at Save. */}
@@ -364,8 +367,8 @@ export function GunForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }:
             aria-invalid={problem?.field === 'name' || undefined}
             aria-describedby={problem?.field === 'name' ? 'gun-name-err' : undefined}
             {...noAutofillProps} name="flog-gun" />
-          <FieldProblem id="gun-name-err" problem={problem} field="name" />
         </label>
+        <FieldProblem id="gun-name-err" problem={problem} field="name" />
         <label className="field">Made by
           <input value={manufacturer} onChange={(e) => setManufacturer(e.target.value)} placeholder="Atlas Gunworks" />
         </label>
@@ -387,7 +390,7 @@ export function GunForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }:
             caliber (+ a note). Serial, dates, the starting count, and the maintenance
             intervals (all with safe defaults) live behind a reveal. Values stay in form
             state, so an unopened block saves the same defaults as leaving them blank. */}
-        <Reveal label="More details">
+        <Reveal label="More details" forceOpenKey={moreKey}>
           <label className="field">Serial number
             <input value={serial} onChange={(e) => setSerial(e.target.value)} />
           </label>
@@ -404,8 +407,8 @@ export function GunForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }:
               placeholder="0.00"
               aria-invalid={problem?.field === 'pricePaid' || undefined}
               aria-describedby={problem?.field === 'pricePaid' ? 'gun-pricepaid-err' : undefined} />
-            <FieldProblem id="gun-pricepaid-err" problem={problem} field="pricePaid" />
           </label>
+          <FieldProblem id="gun-pricepaid-err" problem={problem} field="pricePaid" />
           {/* A1: while editing, show the gun's lifetime as it stands now, so the
               shooter knows what the two boxes below add up to. Skipped on a new
               gun — nothing is logged yet, so the two fields are simply equal. */}
@@ -426,8 +429,8 @@ export function GunForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }:
               onChange={(e) => { onStartChange(e.target.value); if (problem?.field === 'startCount') setProblem(null); }}
               aria-invalid={problem?.field === 'startCount' || undefined}
               aria-describedby={problem?.field === 'startCount' ? 'gun-startcount-err' : undefined} />
-            <FieldProblem id="gun-startcount-err" problem={problem} field="startCount" />
           </label>
+          <FieldProblem id="gun-startcount-err" problem={problem} field="startCount" />
           {/* A1: gate the lifetime view to editing (like the read-only line above).
               On a new gun loggedRounds is always 0, so lifetime = starting count —
               a second box for the same number would only confuse. */}
@@ -450,8 +453,8 @@ export function GunForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }:
               onChange={(e) => { setDeepClean(e.target.value); if (problem?.field === 'deepClean') setProblem(null); }}
               aria-invalid={problem?.field === 'deepClean' || undefined}
               aria-describedby={problem?.field === 'deepClean' ? 'gun-deepclean-err' : undefined} />
-            <FieldProblem id="gun-deepclean-err" problem={problem} field="deepClean" />
           </label>
+          <FieldProblem id="gun-deepclean-err" problem={problem} field="deepClean" />
           <label className={`field${problem?.field === 'recoilSpring' ? ' invalid' : ''}`}>Recoil spring every … rounds (blank = use the linked Maintenance Guide)
             <input
               ref={recoilSpringFieldRef}
@@ -461,8 +464,8 @@ export function GunForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }:
               onChange={(e) => { setRecoilSpring(e.target.value); if (problem?.field === 'recoilSpring') setProblem(null); }}
               aria-invalid={problem?.field === 'recoilSpring' || undefined}
               aria-describedby={problem?.field === 'recoilSpring' ? 'gun-recoilspring-err' : undefined} />
-            <FieldProblem id="gun-recoilspring-err" problem={problem} field="recoilSpring" />
           </label>
+          <FieldProblem id="gun-recoilspring-err" problem={problem} field="recoilSpring" />
         </Reveal>
       </div>
 

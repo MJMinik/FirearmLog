@@ -58,7 +58,7 @@ async function checkBarReachable(page: Page, label: string, expectSave = true) {
   const above = await aboveBottom(page);
   const b = await boxOf(bar(page));
   expect(Math.abs(b.y - above), `${label}: bar top ${b.y} vs the bottom of what is above it ${above}`).toBeLessThanOrEqual(1);
-  const buttons = [barButton(page, /^‹ (Cancel|Back)$/)];
+  const buttons = [barButton(page, /^(Cancel|‹ Back)$/)];
   if (expectSave) buttons.push(barButton(page, /^Save$/));
   for (const btn of buttons) {
     const r = await boxOf(btn);
@@ -74,9 +74,12 @@ async function checkBarReachable(page: Page, label: string, expectSave = true) {
 
 /** Leave a form by its bar's Cancel, confirming Discard when the form was touched. */
 async function leaveByCancel(page: Page) {
-  await barButton(page, /^‹ Cancel$/).click();
+  await barButton(page, /^Cancel$/).click();
   const discard = page.getByRole('dialog').getByRole('button', { name: 'Discard', exact: true });
-  if (await discard.isVisible({ timeout: 400 }).catch(() => false)) await discard.click();
+  // Wait for the outcome either way: the Discard sheet opened (form was touched) or the form closed.
+  await expect.poll(async () => (await discard.count()) > 0 || (await barButton(page, /^Cancel$/).count()) === 0,
+    { message: 'Cancel either asks about Discard or leaves the form', timeout: 5000 }).toBe(true);
+  if (await discard.count()) await discard.click();
   await page.waitForTimeout(150);
 }
 
@@ -195,7 +198,7 @@ test.describe('Pinned navigation bar', () => {
       const row = page.locator('main .row-tap').first();
       if (await row.count()) { await tap(row, true); await check(`${t} > first row`); await back(); }
     }
-    expect(seen.size, `distinct screens walked: ${[...seen].join(', ')}`).toBeGreaterThanOrEqual(20);
+    expect(seen.size, `distinct screens walked: ${[...seen].join(', ')}`).toBeGreaterThanOrEqual(37); // reaches 39 today; the floor is that minus 2
   });
 
   test('NAV-3: transparent at the top; material, hairline and the screen title once the heading is under it; back to transparent at the top', async ({ page }) => {
@@ -289,7 +292,7 @@ test.describe('Pinned navigation bar', () => {
     await page.getByLabel('Where').fill('Bar test range');
     await toBottom(page);
     await settle(page);
-    await barButton(page, /^‹ Cancel$/).click();
+    await barButton(page, /^Cancel$/).click();
     const dlg = page.getByRole('dialog', { name: /Discard changes/ });
     await expect(dlg).toBeVisible();
     const covered = await page.evaluate(() => {
@@ -325,7 +328,7 @@ test.describe('Pinned navigation bar', () => {
     await toBottom(page);
     await settle(page);
     await barButton(page, /^Save$/).click();
-    const msg = page.getByRole('alert').filter({ hasText: 'Pick at least one gun.' });
+    const msg = page.locator('#session-guns-err');
     await expect(msg).toBeVisible();
     // Smooth scrolling: wait for the page to stop moving.
     let last = -1;
@@ -348,7 +351,7 @@ test.describe('Pinned navigation bar', () => {
       await settle(page);
       const b = await boxOf(bar(page));
       expect(b.h, `${f.name}: bar height`).toBeLessThanOrEqual(568 * 0.2);
-      const c = await boxOf(barButton(page, /^‹ Cancel$/));
+      const c = await boxOf(barButton(page, /^Cancel$/));
       const s = await boxOf(barButton(page, /^Save$/));
       for (const r of [c, s]) {
         expect(r.h).toBeGreaterThanOrEqual(44);
@@ -363,6 +366,7 @@ test.describe('Pinned navigation bar', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
       // The title gives way first: if it is shown it is clear of both buttons.
       const t = bar(page).locator('.navbar-title');
+      await expect(bar(page)).toBeVisible();
       if (await t.isVisible()) {
         const tb = await boxOf(t);
         expect(tb.x).toBeGreaterThanOrEqual(c.x + c.w - 1);
@@ -393,7 +397,7 @@ test.describe('Pinned navigation bar', () => {
     expect(await overlay.evaluate((el) => el.scrollTop), 'the overlay really scrolled').toBeGreaterThan(0);
     expect(Math.abs(b.y - ov.y), 'bar sits at the top of the overlay').toBeLessThanOrEqual(1);
     expect(await ob.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
-    for (const name of [/^‹ Cancel$/, /^Save$/]) {
+    for (const name of [/^Cancel$/, /^Save$/]) {
       const btn = ob.getByRole('button', { name });
       const r = await boxOf(btn);
       expect(r.y).toBeGreaterThanOrEqual(0);
@@ -543,10 +547,120 @@ test.describe('Pinned navigation bar', () => {
     await overlay.evaluate((el) => { el.scrollTop = el.scrollHeight; });
     await settle(page);
     const ob = overlay.locator('.navbar');
-    const cancel = await boxOf(ob.getByRole('button', { name: /^‹ Cancel$/ }));
+    const cancel = await boxOf(ob.getByRole('button', { name: /^Cancel$/ }));
     const save = await boxOf(ob.getByRole('button', { name: /^Save$/ }));
     expect(cancel.y, 'Cancel sits below the inset').toBeGreaterThanOrEqual(47);
     expect(save.y, 'Save sits below the inset').toBeGreaterThanOrEqual(47);
     expect((await boxOf(ob)).y, 'the bar itself starts at the top of the overlay').toBeLessThanOrEqual(1);
   });
+
+  test('NAV-13: no top-bar button reads "‹ Cancel" (the chevron is only for going back a level)', async ({ page }) => {
+    test.setTimeout(150_000);
+    await phone(page);
+    await seedDemo(page);
+    let cancels = 0;
+    for (const f of FORMS) {
+      await f.reach(page);
+      const labels = await bar(page).getByRole('button').allTextContents();
+      for (const l of labels) expect(l.includes('‹') && l.includes('Cancel'), `${f.name}: "${l}"`).toBe(false);
+      expect(labels.map((l) => l.trim())).toContain('Cancel');
+      cancels++;
+      await leaveByCancel(page);
+    }
+    expect(cancels).toBe(FORMS.length);
+  });
+
+  // ---- bottom of the form: one Save, no bottom Cancel, Delete set apart ----
+  const EDIT_FORMS: { name: string; delete: string | null; reach: (p: Page) => Promise<void> }[] = [
+    { name: 'Edit Session', delete: 'Delete session', reach: FORMS[1].reach },
+    { name: 'Edit Optic', delete: 'Delete Optic', reach: FORMS[5].reach },
+    { name: 'Edit Gun', delete: null, reach: FORMS[7].reach },
+    { name: 'Edit Ammo', delete: 'Delete Ammo', reach: async (p) => { await gotoSection(p, 'Ammo'); await p.locator('main .row-tap', { hasText: 'Blazer Brass' }).first().click(); await expect(p.getByRole('heading', { name: 'Edit Ammo' })).toBeVisible(); } },
+    { name: 'Edit Drill (built-in: no Delete)', delete: null, reach: async (p) => { await gotoSection(p, 'Drills'); await p.locator('main .row-tap', { hasText: 'Bill Drill' }).first().click(); await p.getByRole('button', { name: 'Edit Drill', exact: true }).first().click(); await expect(p.getByRole('heading', { name: 'Edit Drill' })).toBeVisible(); } },
+    { name: 'Edit Part', delete: 'Delete Part', reach: async (p) => { await gotoSection(p, 'Parts'); await p.locator('main .row-tap', { hasText: 'Competition trigger' }).first().click(); await expect(p.getByRole('heading', { name: 'Edit Part' })).toBeVisible(); } },
+    { name: 'Edit Purchase', delete: 'Delete Purchase', reach: async (p) => { await gotoSection(p, 'Costs & Purchases'); await p.locator('main .row-tap', { hasText: 'Local GM private lesson' }).first().click(); await expect(p.getByRole('heading', { name: 'Edit Purchase' })).toBeVisible(); } },
+    { name: 'Edit Classifier', delete: 'Delete Classifier', reach: async (p) => { await gotoTab(p, 'Compete'); await p.locator('main .row-tap', { hasText: '13-01' }).first().click(); await expect(p.getByRole('heading', { name: 'Edit Classifier' })).toBeVisible(); } },
+  ];
+  const ALL_FORMS = [...FORMS.filter((f) => !EDIT_FORMS.some((e) => e.name === f.name)).map((f) => ({ name: f.name, delete: null as string | null, reach: f.reach })), ...EDIT_FORMS];
+
+  /** What the bottom of the open form looks like, measured. */
+  const bottomOf = (page: Page) => page.evaluate(() => {
+    const screen = document.querySelector('main .screen, .screen-overlay .screen') as HTMLElement;
+    const visibleBtns = [...screen.querySelectorAll('button')].filter((b) => !b.closest('.navbar') && !b.closest('[role="dialog"]'));
+    const cancels = visibleBtns.filter((b) => (b.textContent ?? '').trim() === 'Cancel').length;
+    const saves = [...screen.children].filter((c) => c.matches('button.button:not(.secondary):not(.danger)')) as HTMLButtonElement[];
+    const barSave = screen.querySelector('.navbar .navbar-action') as HTMLButtonElement | null;
+    const group = screen.querySelector('.form-delete-group') as HTMLElement | null;
+    const saveBox = saves[0]?.getBoundingClientRect();
+    const del = group?.querySelector('button.danger')?.getBoundingClientRect();
+    return {
+      cancels, saveCount: saves.length, saveText: saves[0]?.textContent?.trim() ?? '',
+      barSaveText: barSave?.textContent?.trim() ?? '',
+      barDisabled: barSave ? [barSave.disabled, barSave.getAttribute('aria-disabled')] : null,
+      saveDisabled: saves[0] ? [saves[0].disabled, saves[0].getAttribute('aria-disabled')] : null,
+      group: group ? { children: group.children.length, text: (group.textContent ?? '').trim(), gap: del && saveBox ? del.top - saveBox.bottom : null, width: del?.width ?? 0, last: group === [...screen.children].filter((c) => !c.matches('[role="dialog"], .sheet-backdrop')).pop() } : null,
+      saveWidth: saveBox?.width ?? 0, screenWidth: (screen.getBoundingClientRect().width),
+    };
+  });
+
+  test('NAV-14: every form has no bottom Cancel, exactly one bottom Save that agrees with the bar, and a Delete that stands alone and apart', async ({ page }) => {
+    test.setTimeout(200_000);
+    await phone(page);
+    await seedDemo(page);
+    for (const f of ALL_FORMS) {
+      await f.reach(page);
+      await expect(bar(page)).toBeVisible();
+      if (f.delete) await expect(page.locator('.form-delete-group')).toHaveCount(1);
+      const b = await bottomOf(page);
+      expect(b.cancels, `${f.name}: a Cancel button below the bar`).toBe(0);
+      expect(b.saveCount, `${f.name}: bottom Save-type buttons`).toBe(1);
+      expect(b.saveDisabled, `${f.name}: bar Save and bottom Save must agree on disabled`).toEqual(b.barDisabled);
+      expect(Math.abs(b.saveWidth - (b.screenWidth - 32)), `${f.name}: the bottom Save takes the full width`).toBeLessThanOrEqual(1.5);
+      if (f.delete) {
+        expect(b.group, `${f.name}: Delete group`).not.toBeNull();
+        expect(b.group!.text, `${f.name}: the Delete group holds only Delete`).toBe(f.delete);
+        expect(b.group!.children).toBe(1);
+        expect(b.group!.gap, `${f.name}: gap between Save and Delete`).toBeGreaterThanOrEqual(32);
+        expect(b.group!.last, `${f.name}: Delete is last`).toBe(true);
+        expect(Math.abs(b.group!.width - b.saveWidth)).toBeLessThanOrEqual(1.5);
+      } else {
+        expect(b.group, `${f.name}: no Delete expected`).toBeNull();
+      }
+      await leaveByCancel(page);
+    }
+  });
+
+  test('NAV-15: the Save-to-Delete gap holds at 320, 390 and 1440 in light and dark', async ({ page }) => {
+    test.setTimeout(200_000);
+    await seedDemo(page);
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const [w, h] of [[320, 568], [390, 844], [1440, 900]]) {
+        await page.setViewportSize({ width: w, height: h });
+        for (const f of EDIT_FORMS.filter((e) => e.delete)) {
+          await f.reach(page);
+          await expect(page.locator('.form-delete-group')).toHaveCount(1);
+          const b = await bottomOf(page);
+          expect(b.group!.gap, `${f.name} at ${w} ${scheme}`).toBeGreaterThanOrEqual(32);
+          await leaveByCancel(page);
+        }
+      }
+    }
+  });
+});
+
+test.describe('The bar title steps aside unless it is readable', () => {
+  for (const [w, h, big, shown] of [[320, 568, true, 'false'], [390, 844, false, 'true']] as const) {
+    test(`NAV-T: ${w}x${h}${big ? ' at 200% text' : ''}: the title is ${shown === 'true' ? 'shown' : 'hidden, not a two-letter stub'}`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await seedDemo(page);
+      if (big) await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+      await FORMS[0].reach(page);
+      await settle(page);
+      await page.evaluate(() => { document.documentElement.style.minHeight = '3000px'; document.body.style.minHeight = '3000px'; window.scrollTo(0, 900); });
+      await settle(page);
+      await expect(bar(page)).toHaveClass(/navbar-stuck/);
+      await expect(bar(page).locator('.navbar-title')).toHaveAttribute('data-shown', shown);
+    });
+  }
 });

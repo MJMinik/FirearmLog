@@ -140,9 +140,9 @@ export function MalfunctionsScreen({ refreshKey, onBack, openSession, openMatch 
 
       {sheetOpen && (
         <Sheet title="Search & Filter" onClose={() => setSheetOpen(false)}>
-          <label className="field">Search the malfunction's words — type, how you cleared it, notes
+          <label className="field">Search the malfunction's words: type, how you cleared it, notes
             <SearchInput value={filter.query} onChange={(v) => setField('query', v)} placeholder="Type to search"
-              ariaLabel="Search the malfunction&apos;s words — type, how you cleared it, notes" />
+              ariaLabel="Search the malfunction&apos;s words: type, how you cleared it, notes" />
           </label>
           <div className="field-row">
             <label className="field small">From
