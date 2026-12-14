@@ -167,6 +167,10 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
   function persistForm(): Promise<boolean> {
     if (savedOnce.current) return Promise.resolve(false);
     return runOnce(inFlight, async () => {
+      // A save that is going to be refused never greys out Save: a disabled button cannot hold
+      // keyboard focus, and decision 95 keeps focus on the Save that was pressed. persistOnce
+      // shows the message and returns false without writing anything.
+      if (problemAt()) return persistOnce();
       setSaving(true);
       try {
         const done = await persistOnce();

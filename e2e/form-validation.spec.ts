@@ -1007,6 +1007,13 @@ test.describe('The nine forms point at the one field that is wrong', () => {
     await seedDemo(page);
     await gotoSection(page, 'Magazines'); await addBtn(page, 'Log a parts change');
     await main(page).getByLabel('Part replaced').selectOption({ label: 'Spring' });
+    // A refused save must never grey out Save, even for an instant: a disabled button cannot hold
+    // keyboard focus, and some browsers drop focus to the page (seen on CI, 14 Dec 2026).
+    await barSave(page).evaluate((btn) => {
+      (window as unknown as { __saveGreyed: boolean }).__saveGreyed = false;
+      new MutationObserver(() => { if ((btn as HTMLButtonElement).disabled) (window as unknown as { __saveGreyed: boolean }).__saveGreyed = true; })
+        .observe(btn, { attributes: true, attributeFilter: ['disabled'] });
+    });
     await barSave(page).click();
     const msg = page.locator('#magpart-mags-err');
     await expect(msg).toBeVisible();
@@ -1014,6 +1021,7 @@ test.describe('The nine forms point at the one field that is wrong', () => {
     await expect(page.locator('.problem-group')).toHaveCount(1);
     await scrollSettled(page);
     expect(await page.evaluate(() => !!document.activeElement?.closest('.navbar'))).toBe(true);
+    expect(await page.evaluate(() => (window as unknown as { __saveGreyed: boolean }).__saveGreyed), 'Save was never greyed out').toBe(false);
     await main(page).locator('button.gun-toggle').first().click();
     // Ticking a magazine clears the message and the outline at once, before any Save.
     await expect(page.locator('#magpart-mags-err')).toHaveCount(0);
