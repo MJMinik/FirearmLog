@@ -249,6 +249,31 @@ export function partsFormProblem(f: PartsFormInput, editing: boolean): string | 
   return null;
 }
 
+/** Which part of the parts-change form a problem is about. `index` is the ticked magazine's place in the list, for `typed`. */
+export type PartsFormField = 'part' | 'otherName' | 'mags' | 'date' | 'typed' | 'cost';
+
+/**
+ * The same problem partsFormProblem finds, plus which control it is about, so the screen can point at it.
+ * The words always come from partsFormProblem itself (it is called, not copied); only the control is worked
+ * out here, in the same order the checks run. tests/magPartsScreens.test.ts proves the two agree for every case.
+ */
+export function partsFormProblemAt(f: PartsFormInput, editing: boolean): { message: string; field: PartsFormField; index?: number } | null {
+  const message = partsFormProblem(f, editing);
+  if (message === null) return null;
+  if (!editing) {
+    if (f.part === '') return { message, field: 'part' };
+    if (f.part === 'other' && f.otherName.trim() === '') return { message, field: 'otherName' };
+    if (f.magLabels.length === 0) return { message, field: 'mags' };
+  }
+  if (!isDayKey(f.date) || f.date > f.today) return { message, field: 'date' };
+  if (f.countChoice === 'typed') {
+    for (let i = 0; i < f.magLabels.length; i += 1) {
+      if (parseCountText(f.typedTexts[i] ?? '') === null) return { message, field: 'typed', index: i };
+    }
+  }
+  return { message, field: 'cost' };
+}
+
 // ---- the page's words ---------------------------------------------------------------------
 
 const rds = (n: number) => n.toLocaleString();

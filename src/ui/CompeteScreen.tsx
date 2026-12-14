@@ -22,7 +22,8 @@ import { ClassificationGrid } from './ClassificationGrid.tsx';
 import type { View } from './nav.ts';
 import { ConfirmSheet, DiscardChangesSheet, Sheet } from './Sheet.tsx';
 import { InfoTip } from './InfoTip.tsx';
-import { FormProblem, useFormProblem } from './FormProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { revealProblem } from './revealProblem.ts';
 import { MediaField, commitMedia } from './MediaField.tsx';
 import type { StagedFile } from './MediaField.tsx';
 import { noAutofillProps } from './SuggestField.tsx';
@@ -277,7 +278,10 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
   const [percent, setPercent] = useState('');
   const [notes, setNotes] = useState('');
   const [confirming, setConfirming] = useState(false);
-  const { problem, attempt, block, clear } = useFormProblem();
+  const [problem, setProblem] = useState<SaveProblem>(null);
+  const codeFieldRef = useRef<HTMLInputElement>(null);
+  const hfFieldRef = useRef<HTMLInputElement>(null);
+  const percentFieldRef = useRef<HTMLInputElement>(null);
   const [discarding, setDiscarding] = useState(false);
   const [touched, setTouched] = useState(false); // M4: any real user edit (bubbled change)
   const [existingMedia, setExistingMedia] = useState<Media[]>([]);
@@ -319,20 +323,26 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
   }, [id]);
 
 
-  function saveProblem(): string | null {
-    if (!code.trim()) return 'Enter the classifier code (like 23-01).';
+  function saveProblem(): SaveProblem {
+    if (!code.trim()) return { field: 'code', message: 'Enter the classifier code (like 23-01).' };
     const pct = percent.trim() === '' ? null : Number(percent);
     const hfNum = hf.trim() === '' ? null : Number(hf);
     if ((pct !== null && !Number.isFinite(pct)) || (hfNum !== null && !Number.isFinite(hfNum))) {
-      return 'Percent and hit factor need to be plain numbers.';
+      // One message for both boxes; point at the one that is wrong (hit factor is first on the form).
+      return { field: hfNum !== null && !Number.isFinite(hfNum) ? 'hf' : 'percent', message: 'Percent and hit factor need to be plain numbers.' };
     }
     return null;
   }
 
   async function persistForm(): Promise<boolean> {
     const p = saveProblem();
-    if (p) { block(p); return false; }
-    clear();
+    if (p) {
+      setProblem((prev) => blocked(prev, p));
+      const fieldRef = p.field === 'hf' ? hfFieldRef : p.field === 'percent' ? percentFieldRef : codeFieldRef;
+      revealProblem(`classifier-${p.field}-err`, { focus: () => fieldRef.current });
+      return false;
+    }
+    setProblem(null);
     const pct = percent.trim() === '' ? null : Number(percent);
     const hfNum = hf.trim() === '' ? null : Number(hf);
     const fields = {
@@ -384,13 +394,12 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
 
 
   return (
-    <div className="screen" onChange={() => { setTouched(true); clear(); }}>
+    <div className="screen" onChange={() => setTouched(true)}>
       <Navbar title={original ? 'Edit Classifier' : 'Log Classifier'}>
         <button className="back-btn" onClick={() => (touched ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
       </Navbar>
       <h1 className="large-title">{original ? 'Edit Classifier' : 'Log Classifier'}</h1>
-      <FormProblem problem={problem} attempt={attempt} />
       {discarding && (
         <DiscardChangesSheet
           // Clear App's dirty flag BEFORE leaving: onCancel is history.back(),
@@ -402,9 +411,12 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
       <div className="card">
-        <label className="field">Classifier code
-          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="23-01" />
+        <label className={`field${problem?.field === 'code' ? ' invalid' : ''}`}>Classifier code
+          <input ref={codeFieldRef} value={code} onChange={(e) => { setCode(e.target.value); if (problem?.field === 'code') setProblem(null); }} placeholder="23-01"
+            aria-invalid={problem?.field === 'code' || undefined}
+            aria-describedby={problem?.field === 'code' ? 'classifier-code-err' : undefined} />
         </label>
+        <FieldProblem id="classifier-code-err" problem={problem} field="code" />
         <label className="field">Name (optional)
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Down the Middle"
             {...noAutofillProps} name="classifier-title" />
@@ -423,12 +435,18 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
               <option key={d === '' ? '__blank__' : d} value={d}>{d === '' ? 'Not recorded' : d}</option>)}
           </select>
         </label>
-        <label className="field">Hit factor
-          <input type="number" inputMode="decimal" value={hf} onChange={(e) => setHf(e.target.value)} />
+        <label className={`field${problem?.field === 'hf' ? ' invalid' : ''}`}>Hit factor
+          <input ref={hfFieldRef} type="number" inputMode="decimal" value={hf} onChange={(e) => { setHf(e.target.value); if (problem?.field === 'hf') setProblem(null); }}
+            aria-invalid={problem?.field === 'hf' || undefined}
+            aria-describedby={problem?.field === 'hf' ? 'classifier-hf-err' : undefined} />
         </label>
-        <label className="field">Percent
-          <input type="number" inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} />
+        <FieldProblem id="classifier-hf-err" problem={problem} field="hf" />
+        <label className={`field${problem?.field === 'percent' ? ' invalid' : ''}`}>Percent
+          <input ref={percentFieldRef} type="number" inputMode="decimal" value={percent} onChange={(e) => { setPercent(e.target.value); if (problem?.field === 'percent') setProblem(null); }}
+            aria-invalid={problem?.field === 'percent' || undefined}
+            aria-describedby={problem?.field === 'percent' ? 'classifier-percent-err' : undefined} />
         </label>
+        <FieldProblem id="classifier-percent-err" problem={problem} field="percent" />
         <label className="field">Notes
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>

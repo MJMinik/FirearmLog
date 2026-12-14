@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import { seedDemo, gotoTab, gotoSection, barCancel } from './helpers';
 
 // Batch 4a — validation & error display. These forms used to save empty/default
@@ -616,24 +616,23 @@ async function tapSuggestion(p: Pg, label: RegExp, fallback: string) {
   await expect(input).not.toHaveValue('');
 }
 
-const FORM_LEVEL: { name: string; msg: RegExp; fix: (p: Pg) => Promise<void>; reach: (p: Pg) => Promise<void> }[] = [
-  { name: 'Classifier', msg: /classifier code/, fix: (p) => main(p).getByLabel(/^Classifier code|^Code/).first().fill('23-01'), reach: async (p) => { await gotoTab(p, 'Compete'); await addBtn(p, '+ Log Classifier'); } },
-  { name: 'Optic', msg: /make or model/, fix: (p) => tapSuggestion(p, /^Make/, 'Holosun'), reach: async (p) => { await gotoSection(p, 'Optics'); await addBtn(p, '+ Add Optic'); } },
-  { name: 'Part', msg: /Name the part/, fix: (p) => tapSuggestion(p, /^Part name/, 'Extractor'), reach: async (p) => { await gotoSection(p, 'Parts'); await addBtn(p, '+ Add Part'); } },
-  { name: 'Purchase', msg: /Name the item/, fix: (p) => main(p).getByLabel(/^Item/).first().fill('Match belt'), reach: async (p) => { await gotoSection(p, 'Costs & Purchases'); await addBtn(p, '+ Add Purchase'); } },
-  { name: 'Magazine', msg: /./, fix: (p) => main(p).getByLabel(/^Label|^Name/).first().fill('Test mag'), reach: async (p) => { await gotoSection(p, 'Magazines'); await addBtn(p, '+ Add Magazine'); } },
-  { name: 'Parts change', msg: /./, fix: async () => {}, reach: async (p) => { await gotoSection(p, 'Magazines'); await addBtn(p, 'Log a parts change'); } },
-  { name: 'Reminder', msg: /short title/, fix: async (p) => { await main(p).getByLabel(/^Title|^What/).first().fill('Check springs'); await main(p).locator('input[type="date"]').first().fill('2027-01-01'); }, reach: async (p) => { await gotoSection(p, 'Reminders'); await main(p).getByRole('button', { name: /^\+ Add (reminder|your own)$/ }).first().click(); } },
-  { name: 'Maintenance', msg: /Choose what was done/, fix: async () => {}, reach: async (p) => { await gotoSection(p, 'Gun Maintenance'); await addBtn(p, '+ Log Work'); } },
-];
 const FIELD_LEVEL: { name: string; msg: string; fix: (p: Pg) => Promise<void>; reach: (p: Pg) => Promise<void> }[] = [
   { name: 'Gun', msg: '#gun-name-err', fix: (p) => p.getByLabel('What this Gun is called').fill('Fix Gun'), reach: async (p) => { await gotoSection(p, 'Guns'); await addBtn(p, '+ Add Gun'); } },
   { name: 'Log Session', msg: '#session-guns-err', fix: async (p) => { await p.getByTestId('session-guns-card').locator('button.gun-toggle').first().click(); await p.getByTestId('session-guns-card').getByRole('spinbutton').first().fill('20'); }, reach: async (p) => { await gotoTab(p, 'Log'); await addBtn(p, '+ Log Session'); } },
   { name: 'Ammo', msg: '#ammo-group-err', fix: (p) => p.getByLabel('Brand').fill('Blazer'), reach: async (p) => { await gotoSection(p, 'Ammo'); await addBtn(p, '+ Add Ammo'); await p.getByLabel('Caliber').fill(''); } },
+  // Forms that used to show ONE message at the top: now beside the field (or on the group) that is wrong.
+  { name: 'Classifier', msg: '#classifier-code-err', fix: (p) => main(p).getByLabel(/^Classifier code/).fill('23-01'), reach: async (p) => { await gotoTab(p, 'Compete'); await addBtn(p, '+ Log Classifier'); } },
+  { name: 'Optic', msg: '#optic-group-err', fix: (p) => tapSuggestion(p, /^Make/, 'Holosun'), reach: async (p) => { await gotoSection(p, 'Optics'); await addBtn(p, '+ Add Optic'); } },
+  { name: 'Part', msg: '#part-name-err', fix: (p) => tapSuggestion(p, /^Part name/, 'Extractor'), reach: async (p) => { await gotoSection(p, 'Parts'); await addBtn(p, '+ Add Part'); } },
+  { name: 'Purchase', msg: '#purchase-item-err', fix: (p) => main(p).getByLabel(/^Item/).first().fill('Match belt'), reach: async (p) => { await gotoSection(p, 'Costs & Purchases'); await addBtn(p, '+ Add Purchase'); } },
+  { name: 'Magazine', msg: '#mag-label-err', fix: (p) => main(p).getByLabel('Label', { exact: true }).fill('Test mag'), reach: async (p) => { await gotoSection(p, 'Magazines'); await addBtn(p, '+ Add Magazine'); } },
+  { name: 'Parts change', msg: '#magpart-part-err', fix: (p) => main(p).getByLabel('Part replaced').selectOption({ label: 'Spring' }), reach: async (p) => { await gotoSection(p, 'Magazines'); await addBtn(p, 'Log a parts change'); } },
+  { name: 'Reminder', msg: '#reminder-title-err', fix: async (p) => { await main(p).getByLabel('Title', { exact: true }).fill('Check springs'); await main(p).locator('input[type="date"]').first().fill('2027-01-01'); }, reach: async (p) => { await gotoSection(p, 'Reminders'); await main(p).getByRole('button', { name: /^\+ Add (reminder|your own)$/ }).first().click(); } },
+  { name: 'Maintenance', msg: '#maint-type-err', fix: (p) => main(p).getByLabel('What was done').selectOption({ index: 1 }), reach: async (p) => { await gotoSection(p, 'Gun Maintenance'); await addBtn(p, '+ Log Work'); } },
 ];
 
 test.describe('A repeat blocked save shows a NEW message, below the bar, on every form', () => {
-  for (const f of [...FORM_LEVEL.map((x) => ({ ...x, sel: '.form-problem' })), ...FIELD_LEVEL.map((x) => ({ ...x, sel: x.msg }))]) {
+  for (const f of FIELD_LEVEL.map((x) => ({ ...x, sel: x.msg }))) {
     test(`${f.name}: blocked, scroll to the bottom, blocked again unchanged: a new alert element, fully below the bar`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await seedDemo(page);
@@ -657,7 +656,7 @@ test.describe('A repeat blocked save shows a NEW message, below the bar, on ever
 });
 
 test.describe('Fixing the problem and saving: the record is saved and no stale alert appears', () => {
-  for (const f of [...FORM_LEVEL.filter((x) => !['Parts change', 'Maintenance', 'Magazine'].includes(x.name)).map((x) => ({ ...x, sel: '.form-problem' })), ...FIELD_LEVEL.filter((x) => x.name !== 'Ammo').map((x) => ({ ...x, sel: x.msg }))]) {
+  for (const f of FIELD_LEVEL.filter((x) => !['Ammo', 'Parts change', 'Maintenance', 'Magazine'].includes(x.name)).map((x) => ({ ...x, sel: x.msg }))) {
     test(`${f.name}: blocked, fixed, Save: the form closes and no validation alert exists after the second press`, async ({ page }) => {
       await seedDemo(page);
       await f.reach(page);
@@ -680,23 +679,6 @@ test.describe('Fixing the problem and saving: the record is saved and no stale a
       expect(await alerts(page)).toEqual([]);
       expect(await page.evaluate(() => (window as unknown as { __added: number }).__added)).toBe(0);
       expect(await page.evaluate(() => (window as unknown as { __standing: number }).__standing), 'a stale message was still standing during the good save').toBe(0);
-    });
-  }
-});
-
-test.describe('Editing a form-level form clears its message; a still-blocked Save brings it back', () => {
-  for (const f of FORM_LEVEL) {
-    test(`${f.name}: blocked, edit a field: message gone; Save again still blocked: message back`, async ({ page }) => {
-      await seedDemo(page);
-      await f.reach(page);
-      await barSave(page).click();
-      await expect(page.locator('.form-problem[role="alert"]')).toHaveCount(1);
-      // Notes (or any free-text box that does not fix the problem) is edited.
-      const box = main(page).locator('textarea').first();
-      if (await box.count()) await box.fill('edited'); else await main(page).locator('input[type="text"], input:not([type])').last().fill('edited');
-      await expect(page.locator('.form-problem')).toHaveCount(0);
-      await barSave(page).click();
-      await expect(page.locator('.form-problem[role="alert"]')).toHaveCount(1);
     });
   }
 });
@@ -825,9 +807,9 @@ test.describe('Import screens keep their behaviour: a second blocked press still
     await page.getByRole('button', { name: '+ Add Goal' }).click();
     const add = page.getByRole('button', { name: 'Add Goal', exact: true });
     await add.click();
-    await expect(page.locator('.form-problem[role="alert"]')).toContainText('Enter the goal before saving.');
+    await expect(page.locator('.field-error[role="alert"]')).toContainText('Enter the goal before saving.');
     await add.click();
-    await expect(page.locator('.form-problem[role="alert"]')).toContainText('Enter the goal before saving.');
+    await expect(page.locator('.field-error[role="alert"]')).toContainText('Enter the goal before saving.');
   });
 
   test('PractiScore "Save match": no date, blocked twice (with a field changed in between), shows the message both times', async ({ page }) => {
@@ -876,4 +858,204 @@ test.describe('Tab from a field with a suggestion list lands on a real control w
       }
     });
   }
+});
+
+// ---- S161: nine forms point at the field that is wrong --------------------------------------------------------------
+// Each row: reach the form, put ONE thing wrong, press Save. The control must be marked (aria-invalid), be the focused
+// element, its message must be visible inside the band below the bar, and editing the control must remove the message.
+test.describe('The nine forms point at the one field that is wrong', () => {
+  /** The message's box sits below the navbar (when there is one) and above the bottom tab bar (when it runs along the bottom). */
+  const inBand = (p: Pg, sel: string) => p.locator(sel).first().evaluate((el) => {
+    const bar = document.querySelector('.navbar')?.getBoundingClientRect();
+    const tabs = document.querySelector('nav.tabbar')?.getBoundingClientRect();
+    const horizontal = !!tabs && tabs.width > window.innerWidth * 0.8 && tabs.top > window.innerHeight / 2;
+    const r = el.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, floor: horizontal ? tabs!.top : window.innerHeight, barBottom: bar ? bar.bottom : 0 };
+  });
+  const suggest = (p: Pg, label: RegExp) => p.locator('label.suggest-anchor').filter({ hasText: label }).locator('input').first();
+
+  type Row = {
+    name: string; msg: string; control: (p: Pg) => Locator; save?: (p: Pg) => Locator;
+    reach: (p: Pg) => Promise<void>; edit: (p: Pg) => Promise<void>;
+  };
+  const bar = (p: Pg) => barSave(p);
+
+  const ROWS: Row[] = [
+    { name: 'Optic: a bad "What you paid"', msg: '#optic-pricepaid-err',
+      control: (p) => main(p).getByLabel('What you paid'),
+      reach: async (p) => { await gotoSection(p, 'Optics'); await addBtn(p, '+ Add Optic'); await suggest(p, /^Make/).fill('Holosun'); await main(p).getByLabel('What you paid').fill('-1'); },
+      edit: (p) => main(p).getByLabel('What you paid').fill('5') },
+    { name: 'Part: no name', msg: '#part-name-err',
+      control: (p) => suggest(p, /^Part name/),
+      reach: async (p) => { await gotoSection(p, 'Parts'); await addBtn(p, '+ Add Part'); },
+      edit: (p) => suggest(p, /^Part name/).fill('Extractor') },
+    { name: 'Part: a bad quantity', msg: '#part-quantity-err',
+      control: (p) => main(p).getByLabel('Quantity'),
+      reach: async (p) => { await gotoSection(p, 'Parts'); await addBtn(p, '+ Add Part'); await suggest(p, /^Part name/).fill('Extractor'); await main(p).getByLabel('Quantity').fill('-2'); },
+      edit: (p) => main(p).getByLabel('Quantity').fill('2') },
+    { name: 'Purchase: no item', msg: '#purchase-item-err',
+      control: (p) => suggest(p, /^Item/),
+      reach: async (p) => { await gotoSection(p, 'Costs & Purchases'); await addBtn(p, '+ Add Purchase'); },
+      edit: (p) => suggest(p, /^Item/).fill('Match belt') },
+    { name: 'Purchase: a bad cost', msg: '#purchase-cost-err',
+      control: (p) => main(p).getByLabel('Cost ($)'),
+      reach: async (p) => { await gotoSection(p, 'Costs & Purchases'); await addBtn(p, '+ Add Purchase'); await suggest(p, /^Item/).fill('Match belt'); await main(p).getByLabel('Cost ($)').fill('-3'); },
+      edit: (p) => main(p).getByLabel('Cost ($)').fill('3') },
+    { name: 'Classifier: no code', msg: '#classifier-code-err',
+      control: (p) => main(p).getByLabel('Classifier code'),
+      reach: async (p) => { await gotoTab(p, 'Compete'); await addBtn(p, '+ Log Classifier'); },
+      edit: (p) => main(p).getByLabel('Classifier code').fill('23-01') },
+    { name: 'Magazine: no label', msg: '#mag-label-err',
+      control: (p) => main(p).getByLabel('Label', { exact: true }),
+      reach: async (p) => { await gotoSection(p, 'Magazines'); await addBtn(p, '+ Add Magazine'); },
+      edit: (p) => main(p).getByLabel('Label', { exact: true }).fill('A01') },
+    { name: 'Magazine: a bad starting count', msg: '#mag-rounds-err',
+      control: (p) => main(p).getByLabel('Rounds through it before FirearmLog'),
+      reach: async (p) => { await gotoSection(p, 'Magazines'); await addBtn(p, '+ Add Magazine'); await main(p).getByLabel('Label', { exact: true }).fill('A01'); await main(p).getByLabel('Rounds through it before FirearmLog').fill('-5'); },
+      edit: (p) => main(p).getByLabel('Rounds through it before FirearmLog').fill('5') },
+    { name: 'Magazine: a bad Spring interval opens the section and points at that box', msg: '#mag-iv-spring-err',
+      control: (p) => main(p).getByLabel('Spring interval (rounds)'),
+      reach: async (p) => { await gotoSection(p, 'Magazines'); await addBtn(p, '+ Add Magazine'); await main(p).getByLabel('Label', { exact: true }).fill('A01'); await main(p).getByRole('button', { name: /Your intervals for this magazine/ }).click(); await main(p).getByLabel('Spring interval (rounds)').fill('0'); },
+      edit: (p) => main(p).getByLabel('Spring interval (rounds)').fill('100') },
+    { name: 'Parts change: no part chosen', msg: '#magpart-part-err',
+      control: (p) => main(p).getByLabel('Part replaced'),
+      reach: async (p) => { await gotoSection(p, 'Magazines'); await addBtn(p, 'Log a parts change'); },
+      edit: (p) => main(p).getByLabel('Part replaced').selectOption({ label: 'Spring' }) },
+    { name: 'Parts change: a bad cost', msg: '#magpart-cost-err',
+      control: (p) => main(p).getByLabel('Cost each (optional)'),
+      reach: async (p) => {
+        await gotoSection(p, 'Magazines'); await addBtn(p, 'Log a parts change');
+        await main(p).getByLabel('Part replaced').selectOption({ label: 'Spring' });
+        await main(p).locator('button.gun-toggle').first().click();
+        await main(p).getByLabel('Cost each (optional)').fill('-4');
+      },
+      edit: (p) => main(p).getByLabel('Cost each (optional)').fill('4') },
+    { name: 'Parts change: a blank typed count names that magazine', msg: '[id^="magpart-typed-"][id$="-err"]',
+      control: (p) => main(p).getByLabel(/^Rounds at replacement, /),
+      reach: async (p) => {
+        await gotoSection(p, 'Magazines'); await addBtn(p, 'Log a parts change');
+        await main(p).getByLabel('Part replaced').selectOption({ label: 'Spring' });
+        await main(p).locator('button.gun-toggle').first().click();
+        await main(p).getByRole('button', { name: 'Use my own count' }).click();
+      },
+      edit: (p) => main(p).getByLabel(/^Rounds at replacement, /).fill('100') },
+    { name: 'Reminder: no title', msg: '#reminder-title-err',
+      control: (p) => main(p).getByLabel('Title', { exact: true }),
+      reach: async (p) => { await gotoSection(p, 'Reminders'); await main(p).getByRole('button', { name: /^\+ Add (reminder|your own)$/ }).first().click(); },
+      edit: (p) => main(p).getByLabel('Title', { exact: true }).fill('Check springs') },
+    { name: 'Reminder: a date reminder with no date', msg: '#reminder-dueDate-err',
+      control: (p) => main(p).getByLabel('Due date'),
+      reach: async (p) => { await gotoSection(p, 'Reminders'); await main(p).getByRole('button', { name: /^\+ Add (reminder|your own)$/ }).first().click(); await main(p).getByLabel('Title', { exact: true }).fill('Check springs'); },
+      edit: (p) => main(p).getByLabel('Due date').fill('2027-01-01') },
+    { name: 'Reminder: a round-count reminder with no gun', msg: '#reminder-gun-err',
+      control: (p) => main(p).getByLabel(/^Which gun\?/),
+      reach: async (p) => { await gotoSection(p, 'Reminders'); await main(p).getByRole('button', { name: /^\+ Add (reminder|your own)$/ }).first().click(); await main(p).getByLabel('Title', { exact: true }).fill('Check springs'); await main(p).getByRole('button', { name: 'A round count' }).click(); },
+      edit: (p) => main(p).getByLabel(/^Which gun\?/).selectOption({ index: 1 }) },
+    { name: 'Maintenance: nothing chosen', msg: '#maint-type-err',
+      control: (p) => main(p).getByLabel('What was done'),
+      reach: async (p) => { await gotoSection(p, 'Gun Maintenance'); await addBtn(p, '+ Log Work'); },
+      edit: (p) => main(p).getByLabel('What was done').selectOption({ index: 1 }) },
+    { name: 'Add Goal: no text', msg: '#goal-text-err',
+      control: (p) => main(p).getByLabel('Goal', { exact: true }),
+      save: (p) => main(p).getByRole('button', { name: 'Add Goal', exact: true }),
+      reach: async (p) => { await gotoTab(p, 'Progress'); await main(p).getByRole('button', { name: '+ Add Goal' }).click(); },
+      edit: (p) => main(p).getByLabel('Goal', { exact: true }).fill('Bill Drill under 2.0') },
+  ];
+
+  for (const f of ROWS) {
+    test(`${f.name}: the box is marked and focused, the message is in view, and editing the box removes it`, async ({ page }) => {
+      await seedDemo(page);
+      await f.reach(page);
+      await (f.save ? f.save(page) : bar(page)).click();
+      const msg = page.locator(f.msg).first();
+      await expect(msg).toBeVisible();
+      await expect(msg).toHaveAttribute('role', 'alert');
+      const control = f.control(page);
+      await expect(control).toHaveAttribute('aria-invalid', 'true');
+      expect(await control.getAttribute('aria-describedby'), 'the box points at its own message').toBe(await msg.getAttribute('id'));
+      await expect(control).toBeFocused();
+      await expect(control.locator('xpath=ancestor::label[1]')).toHaveClass(/invalid/);
+      // The message is a sibling after the label, not inside it.
+      expect(await msg.evaluate((el) => !el.closest('label'))).toBe(true);
+      await scrollSettled(page);
+      const m = await inBand(page, f.msg);
+      expect(m.top, 'message is below the bar').toBeGreaterThanOrEqual(m.barBottom - 0.5);
+      expect(m.bottom, 'message is above the bottom of the visible area').toBeLessThanOrEqual(m.floor + 0.5);
+      await f.edit(page);
+      await expect(page.locator(f.msg)).toHaveCount(0);
+    });
+  }
+
+  // Group cases: the message and outline show, and focus stays on the Save that was pressed.
+  test('Optic: neither make nor model gives a group message, outlines the card, and leaves focus on Save', async ({ page }) => {
+    await seedDemo(page);
+    await gotoSection(page, 'Optics'); await addBtn(page, '+ Add Optic');
+    await barSave(page).click();
+    const msg = page.locator('#optic-group-err');
+    await expect(msg).toBeVisible();
+    await expect(msg).toHaveText('Give the optic a make or model.');
+    await expect(page.locator('.problem-group')).toHaveCount(1);
+    // The outline wraps the two boxes the message is about, not the whole card.
+    expect(await page.locator('.problem-group').evaluate((el) => el.querySelectorAll('input, select, textarea').length)).toBe(2);
+    await scrollSettled(page);
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.navbar'))).toBe(true);
+    await suggest(page, /^Model/).fill('RMR');
+    await expect(page.locator('#optic-group-err')).toHaveCount(0);
+  });
+
+  test('Parts change: no magazine ticked gives a group message and leaves focus on Save', async ({ page }) => {
+    await seedDemo(page);
+    await gotoSection(page, 'Magazines'); await addBtn(page, 'Log a parts change');
+    await main(page).getByLabel('Part replaced').selectOption({ label: 'Spring' });
+    await barSave(page).click();
+    const msg = page.locator('#magpart-mags-err');
+    await expect(msg).toBeVisible();
+    await expect(msg).toHaveText('Tick at least one magazine.');
+    await expect(page.locator('.problem-group')).toHaveCount(1);
+    await scrollSettled(page);
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.navbar'))).toBe(true);
+    await main(page).locator('button.gun-toggle').first().click();
+    // Ticking a magazine clears the message and the outline at once, before any Save.
+    await expect(page.locator('#magpart-mags-err')).toHaveCount(0);
+    await expect(page.locator('.problem-group')).toHaveCount(0);
+  });
+});
+
+test.describe('PractiScore import: a repeated blocked "Save match" brings the message back into view', () => {
+  test('no gun chosen: Save match shows the message below the bar, and again after scrolling away and pressing Save match a second time', async ({ page }) => {
+    await seedDemo(page);
+    await gotoTab(page, 'Compete');
+    const m = page.getByRole('main');
+    await m.getByRole('button', { name: 'Import…' }).click();
+    await page.getByRole('dialog', { name: 'Import' }).getByRole('button', { name: 'Import from PractiScore' }).click();
+    await m.getByRole('button', { name: 'Try the sample' }).click();
+    await m.getByRole('button', { name: 'Read results' }).click();
+    await m.getByRole('button', { name: 'Chris Calder' }).click();
+    await expect(m.getByLabel('Which gun did you shoot?')).toHaveValue('');
+
+    const MSG = 'Pick which gun you shot.';
+    const problem = m.locator('.form-problem[role="alert"]');
+    /** Is the message fully inside the band below the bar and above the bottom tab bar (when it runs along the bottom)? */
+    const inView = () => problem.evaluate((el) => {
+      const bar = document.querySelector('.navbar')!.getBoundingClientRect();
+      const tabs = document.querySelector('nav.tabbar')?.getBoundingClientRect();
+      const horizontal = !!tabs && tabs.width > window.innerWidth * 0.8 && tabs.top > window.innerHeight / 2;
+      const r = el.getBoundingClientRect();
+      return r.top >= bar.bottom - 0.5 && r.bottom <= (horizontal ? tabs!.top : window.innerHeight) + 0.5;
+    });
+
+    await m.getByRole('button', { name: 'Save match' }).click();
+    await expect(problem).toHaveText(MSG);
+    await scrollSettled(page);
+    expect(await inView(), 'first press: message is in view').toBe(true);
+    await problem.evaluate((el) => { (el as HTMLElement & { oldOne?: boolean }).oldOne = true; });
+
+    await toBottom(page);
+    await expect.poll(inView, { message: 'scrolled away: message is out of view' }).toBe(false);
+    await m.getByRole('button', { name: 'Save match' }).click();
+    await expect.poll(() => problem.evaluate((el) => !(el as HTMLElement & { oldOne?: boolean }).oldOne), { message: 'the message is a new element, so it is announced again' }).toBe(true);
+    await scrollSettled(page);
+    await expect(problem).toHaveText(MSG);
+    expect(await inView(), 'second press: message is back in view').toBe(true);
+  });
 });

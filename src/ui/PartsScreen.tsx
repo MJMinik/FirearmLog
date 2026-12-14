@@ -19,7 +19,9 @@ import { useDirtyTracker } from './useDirtyTracker.ts';
 import { ScreenError } from './ScreenState.tsx';
 import { InfoTip } from './InfoTip.tsx';
 import { SuggestField, noAutofillProps } from './SuggestField.tsx';
-import { FormProblem, useFormProblem } from './FormProblem.tsx';
+import { FormProblem } from './FormProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { revealProblem } from './revealProblem.ts';
 import { ListSearch, matchesQuery } from './ListSearch.tsx';
 import { ownedGuns } from '../lib/gunStatus.ts';
 
@@ -165,7 +167,11 @@ export function PartForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
   const [vendor, setVendor] = useState('');
   const [datePurchased, setDatePurchased] = useState('');
   const [notes, setNotes] = useState('');
-  const { problem, attempt, block, clear } = useFormProblem();
+  const [problem, setProblem] = useState<SaveProblem>(null);
+  const nameFieldRef = useRef<HTMLInputElement>(null);
+  const quantityFieldRef = useRef<HTMLInputElement>(null);
+  const costFieldRef = useRef<HTMLInputElement>(null);
+  const suppressOpen = useRef(false);
   const [confirming, setConfirming] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   // AUDIT FIX (July 20 2026): on EDIT, gate the dirty baseline on the getOne
@@ -201,19 +207,27 @@ export function PartForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
     return () => { alive = false; };
   }, [id]);
 
-  function saveProblem(): string | null {
-    if (!name.trim()) return 'Name the part — "Recoil spring", "Extractor", etc.';
+  function saveProblem(): SaveProblem {
+    if (!name.trim()) return { field: 'name', message: 'Name the part — "Recoil spring", "Extractor", etc.' };
     const qty = Number(quantity);
-    if (!Number.isFinite(qty) || qty < 0) return 'Quantity needs to be a plain number.';
+    if (!Number.isFinite(qty) || qty < 0) return { field: 'quantity', message: 'Quantity needs to be a plain number.' };
     const partCost = cost.trim() === '' ? null : Number(cost);
-    if (partCost !== null && (!Number.isFinite(partCost) || partCost < 0)) return 'Cost needs to be a plain number.';
+    if (partCost !== null && (!Number.isFinite(partCost) || partCost < 0)) return { field: 'cost', message: 'Cost needs to be a plain number.' };
     return null;
   }
 
   async function persistForm(): Promise<boolean> {
     const p = saveProblem();
-    if (p) { block(p); return false; }
-    clear();
+    if (p) {
+      setProblem((prev) => blocked(prev, p));
+      const fieldRef = p.field === 'quantity' ? quantityFieldRef : p.field === 'cost' ? costFieldRef : nameFieldRef;
+      // Focus lands here without opening the suggestion list over the message. Only when focus will really move:
+      // a box that already has focus fires no focus event, and the flag would swallow the next real tap.
+      if (p.field === 'name' && document.activeElement !== nameFieldRef.current) suppressOpen.current = true;
+      revealProblem(`part-${p.field}-err`, { focus: () => fieldRef.current });
+      return false;
+    }
+    setProblem(null);
     const qty = Number(quantity);
     const partCost = cost.trim() === '' ? null : Number(cost);
     const fields = {
@@ -258,7 +272,7 @@ export function PartForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
   const vendorSuggestions = recentValues(allParts.map((p) => ({ date: String(p.updatedAt), value: p.vendor ?? '' })));
 
   return (
-    <div className="screen" onChange={clear}>
+    <div className="screen">
       <Navbar title={original ? 'Edit Part' : 'New Part'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
@@ -270,28 +284,36 @@ export function PartForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
       <h1 className="large-title">{original ? 'Edit Part' : 'New Part'}</h1>
-      <FormProblem problem={problem} attempt={attempt} />
       <div className="card">
-        <SuggestField label="Part name" value={name} onChange={setName} name="fl-part-name"
+        <SuggestField label="Part name" value={name} onChange={(v) => { setName(v); if (problem?.field === 'name') setProblem(null); }} name="fl-part-name"
+          inputRef={nameFieldRef} suppressOpenOnFocus={suppressOpen}
+          invalid={problem?.field === 'name'} describedBy="part-name-err"
           suggestions={filterHidden(nameSuggestions, hiddenSuggestions, 'part-names')} placeholder="Recoil spring" />
+        <FieldProblem id="part-name-err" problem={problem} field="name" />
         <label className="field">Firearm
           <select value={firearmIdSel} onChange={(e) => setFirearmIdSel(e.target.value)}>
             <option value="">Any / Universal</option>
             {ownedGuns(firearms, [firearmIdSel]).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </label>
-        <label className="field">Quantity
-          <input type="number" inputMode="numeric" min="0" value={quantity}
-            onChange={(e) => setQuantity(e.target.value)} />
+        <label className={`field${problem?.field === 'quantity' ? ' invalid' : ''}`}>Quantity
+          <input ref={quantityFieldRef} type="number" inputMode="numeric" min="0" value={quantity}
+            onChange={(e) => { setQuantity(e.target.value); if (problem?.field === 'quantity') setProblem(null); }}
+            aria-invalid={problem?.field === 'quantity' || undefined}
+            aria-describedby={problem?.field === 'quantity' ? 'part-quantity-err' : undefined} />
         </label>
+        <FieldProblem id="part-quantity-err" problem={problem} field="quantity" />
         <label className="field">Part number
           <input value={partNumber} onChange={(e) => setPartNumber(e.target.value)}
             {...noAutofillProps} name="fl-part-number" />
         </label>
-        <label className="field">Cost ($)
-          <input type="number" inputMode="decimal" min="0" step="0.01" value={cost}
-            onChange={(e) => setCost(e.target.value)} placeholder="0.00" />
+        <label className={`field${problem?.field === 'cost' ? ' invalid' : ''}`}>Cost ($)
+          <input ref={costFieldRef} type="number" inputMode="decimal" min="0" step="0.01" value={cost}
+            onChange={(e) => { setCost(e.target.value); if (problem?.field === 'cost') setProblem(null); }} placeholder="0.00"
+            aria-invalid={problem?.field === 'cost' || undefined}
+            aria-describedby={problem?.field === 'cost' ? 'part-cost-err' : undefined} />
         </label>
+        <FieldProblem id="part-cost-err" problem={problem} field="cost" />
         <SuggestField label="Vendor (optional)" value={vendor} onChange={setVendor} name="fl-part-vendor"
           suggestions={filterHidden(vendorSuggestions, hiddenSuggestions, 'vendors')} placeholder="Brownells" />
         <label className="field">Date purchased

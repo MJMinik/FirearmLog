@@ -2,19 +2,21 @@
 // here are DERIVED (starting count + logged-session attributions — lib/mags.ts);
 // the form edits only the starting count.
 import { Navbar } from './Navbar.tsx';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppSettings, Firearm, Magazine, Match, Session } from '../lib/types.ts';
 import { magLifetimeRounds } from '../lib/mags.ts';
 import { magsNeedingCleaning } from '../lib/magCleaning.ts';
 import { taggedMagazineIds } from '../lib/magParts.ts';
 import type { MagPartsContext } from '../lib/magParts.ts';
-import { INTERVAL_PROBLEM, intervalsFromTexts, magazineEditFromForm } from '../lib/magPartsForm.ts';
+import { INTERVAL_PARTS, INTERVAL_PROBLEM, intervalsFromTexts, magazineEditFromForm, type IntervalPart } from '../lib/magPartsForm.ts';
 import { getAll, getOne, getSettings } from '../lib/db.ts';
 import { createMagazine, deleteMagazine, updateMagazine } from '../lib/magazineWrites.ts';
 import { runOnce } from '../lib/singleFlight.ts';
 import { MSG_SAVE_FAILED } from '../lib/waitingLock.ts';
 import { InfoTip } from './InfoTip.tsx';
-import { FormProblem, useFormProblem } from './FormProblem.tsx';
+import { FormProblem } from './FormProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { revealProblem } from './revealProblem.ts';
 import { ConfirmSheet, DiscardChangesSheet } from './Sheet.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
 import { ScreenError } from './ScreenState.tsx';
@@ -23,7 +25,6 @@ import { Icon } from './Icon.tsx';
 import { noAutofillProps } from './SuggestField.tsx';
 import { ListSearch, matchesQuery } from './ListSearch.tsx';
 import { ownedGuns } from '../lib/gunStatus.ts';
-import { InlineProblem } from './InlineProblem.tsx';
 
 export function MagazinesScreen({ refreshKey, onBack, openForm, openDetail, openPartsForm }: {
   refreshKey: number; onBack: () => void; openForm: (id?: string) => void;
@@ -153,7 +154,13 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
   // A load that THROWS is not a missing record: it gets Retry, not "no longer exists".
   const [loadError, setLoadError] = useState(false);
   const [nonce, setNonce] = useState(0);
-  const { problem, attempt, block, clear } = useFormProblem();
+  // One problem at a time. A message about ONE box carries that box's name in `field`; everything that is not
+  // about a box (a failed save, "no longer in your log", a write refusal) is field 'form' and shows at the top.
+  const [problem, setProblem] = useState<SaveProblem>(null);
+  const block = (message: string) => setProblem((prev) => blocked(prev, { field: 'form', message }));
+  const labelFieldRef = useRef<HTMLInputElement>(null);
+  const roundsFieldRef = useRef<HTMLInputElement>(null);
+  const ivRefs = useRef<Partial<Record<IntervalPart, HTMLInputElement | null>>>({});
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   // Set before the first await, so a second tap that lands before a re-render is turned away.
@@ -201,12 +208,15 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
     return () => { alive = false; };
   }, [id, nonce]);
 
-  function saveProblem(): string | null {
-    if (!label.trim()) return 'Give the magazine a label (like A01).';
+  const ivTexts: Record<IntervalPart, string> = { spring: ivSpring, follower: ivFollower, tube: ivTube, basepad: ivBasepad };
+  function saveProblem(): SaveProblem {
+    if (!label.trim()) return { field: 'label', message: 'Give the magazine a label (like A01).' };
     const rounds = Number(totalRounds);
-    if (!Number.isFinite(rounds) || rounds < 0) return 'Rounds needs to be a plain number.';
-    if (intervalsFromTexts({ spring: ivSpring, follower: ivFollower, tube: ivTube, basepad: ivBasepad }) === null) {
-      return INTERVAL_PROBLEM;
+    if (!Number.isFinite(rounds) || rounds < 0) return { field: 'rounds', message: 'Rounds needs to be a plain number.' };
+    if (intervalsFromTexts(ivTexts) === null) {
+      // Same check as above, one box at a time (the others blank, which always passes): the first bad box is the one named.
+      const bad = INTERVAL_PARTS.find((part) => intervalsFromTexts({ spring: '', follower: '', tube: '', basepad: '', [part]: ivTexts[part] }) === null);
+      return { field: `iv-${bad ?? 'spring'}`, message: INTERVAL_PROBLEM };
     }
     return null;
   }
@@ -236,12 +246,14 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
   async function persistOnce(): Promise<boolean> {
     const p = saveProblem();
     if (p) {
-      block(p);
+      setProblem((prev) => blocked(prev, p));
+      const part = p.field.startsWith('iv-') ? (p.field.slice(3) as IntervalPart) : null;
       // The message is about one of the interval boxes: open them so it sits next to the box.
-      if (p === INTERVAL_PROBLEM) setIvOpen(true);
+      if (part) setIvOpen(true);
+      revealProblem(`mag-${p.field}-err`, { focus: () => (part ? ivRefs.current[part] : p.field === 'rounds' ? roundsFieldRef.current : labelFieldRef.current) });
       return false;
     }
-    clear();
+    setProblem(null);
     const rounds = Number(totalRounds);
     if (editing && !original) {
       // A missing id (or a save before the load finished) must NEVER fall into
@@ -319,7 +331,7 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
   if (loadError) return <ScreenError onRetry={() => setNonce((n) => n + 1)} />;
 
   return (
-    <div className="screen" onChange={clear}>
+    <div className="screen" onChange={() => setProblem((p) => (p?.field === 'form' ? null : p))}>
       <Navbar title={original ? 'Edit Magazine' : 'New Magazine'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" disabled={saving} aria-disabled={saving} onClick={() => void save()}>
@@ -333,11 +345,14 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
       <h1 className="large-title">{original ? 'Edit Magazine' : 'New Magazine'}</h1>
-      <FormProblem problem={problem} attempt={attempt} />
+      <FormProblem problem={problem?.field === 'form' ? problem.message : ''} attempt={problem?.attempt ?? 0} />
       <div className="card">
-        <label className="field">Label
-          <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="A01" />
+        <label className={`field${problem?.field === 'label' ? ' invalid' : ''}`}>Label
+          <input ref={labelFieldRef} value={label} onChange={(e) => { setLabel(e.target.value); if (problem?.field === 'label') setProblem(null); }} placeholder="A01"
+            aria-invalid={problem?.field === 'label' || undefined}
+            aria-describedby={problem?.field === 'label' ? 'mag-label-err' : undefined} />
         </label>
+        <FieldProblem id="mag-label-err" problem={problem} field="label" />
         <label className="field">Make (optional)
           <input value={make} onChange={(e) => setMake(e.target.value)} placeholder="Maker name"
             {...noAutofillProps} name="fl-magazine-make" />
@@ -354,10 +369,13 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
             </div>
           );
         })}
-        <label className="field" style={{ marginTop: 12 }}>Rounds through it before FirearmLog
-          <input type="number" inputMode="numeric" min="0" value={totalRounds}
-            onChange={(e) => setTotalRounds(e.target.value)} />
+        <label className={`field${problem?.field === 'rounds' ? ' invalid' : ''}`} style={{ marginTop: 12 }}>Rounds through it before FirearmLog
+          <input ref={roundsFieldRef} type="number" inputMode="numeric" min="0" value={totalRounds}
+            onChange={(e) => { setTotalRounds(e.target.value); if (problem?.field === 'rounds') setProblem(null); }}
+            aria-invalid={problem?.field === 'rounds' || undefined}
+            aria-describedby={problem?.field === 'rounds' ? 'mag-rounds-err' : undefined} />
         </label>
+        <FieldProblem id="mag-rounds-err" problem={problem} field="rounds" />
         {(() => {
           // Derived lifetime, live as the starting count is typed: sessions
           // that logged this mag add on top of the number above.
@@ -397,15 +415,19 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
             <p className="report-note" style={{ marginTop: 0 }}>
               A blank box uses your general interval from Settings. Clearing the general one turns it off for every magazine.
             </p>
-            {problem === INTERVAL_PROBLEM && <InlineProblem kind="form" role="">{problem}</InlineProblem>}
             {([
-              ['Spring', ivSpring, setIvSpring], ['Follower', ivFollower, setIvFollower],
-              ['Tube', ivTube, setIvTube], ['Base pad', ivBasepad, setIvBasepad],
-            ] as const).map(([name, val, set]) => (
-              <label className="field" key={name}>{name} interval (rounds)
-                <input type="number" inputMode="numeric" min="1" step="1" value={val}
-                  onChange={(e) => set(e.target.value)} />
-              </label>
+              ['Spring', ivSpring, setIvSpring, 'spring'], ['Follower', ivFollower, setIvFollower, 'follower'],
+              ['Tube', ivTube, setIvTube, 'tube'], ['Base pad', ivBasepad, setIvBasepad, 'basepad'],
+            ] as const).map(([name, val, set, part]) => (
+              <Fragment key={name}>
+                <label className={`field${problem?.field === `iv-${part}` ? ' invalid' : ''}`}>{name} interval (rounds)
+                  <input ref={(el) => { ivRefs.current[part] = el; }} type="number" inputMode="numeric" min="1" step="1" value={val}
+                    onChange={(e) => { set(e.target.value); if (problem?.field === `iv-${part}`) setProblem(null); }}
+                    aria-invalid={problem?.field === `iv-${part}` || undefined}
+                    aria-describedby={problem?.field === `iv-${part}` ? `mag-iv-${part}-err` : undefined} />
+                </label>
+                <FieldProblem id={`mag-iv-${part}-err`} problem={problem} field={`iv-${part}`} />
+              </Fragment>
             ))}
           </div>
         )}

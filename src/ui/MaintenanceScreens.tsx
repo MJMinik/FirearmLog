@@ -14,7 +14,8 @@ import { buildRefLookup } from '../lib/referenceData.ts';
 import { InfoTip } from './InfoTip.tsx';
 import { ConfirmSheet, DiscardChangesSheet } from './Sheet.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
-import { FormProblem, useFormProblem } from './FormProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { revealProblem } from './revealProblem.ts';
 import { ownedGuns } from '../lib/gunStatus.ts';
 import { ScreenError } from './ScreenState.tsx';
 
@@ -113,7 +114,8 @@ export function MaintenanceForm({ gunId, id, onSaved, onCancel, onDirtyChange, o
   const [parts, setParts] = useState('');
   const [notes, setNotes] = useState('');
   const [confirming, setConfirming] = useState(false);
-  const { problem, attempt, block, clear } = useFormProblem();
+  const [problem, setProblem] = useState<SaveProblem>(null);
+  const typeFieldRef = useRef<HTMLSelectElement>(null);
   const [discarding, setDiscarding] = useState(false);
   // F-Universal-Guard: dirty tracks moves off the initial values.
   // AUDIT FIX (July 20 2026): wait for the async getOne load to populate
@@ -142,15 +144,19 @@ export function MaintenanceForm({ gunId, id, onSaved, onCancel, onDirtyChange, o
 
   // N4: never log a silent default — an accidental Save would reset the deep-clean
   // counters. Require an explicit choice of what was done.
-  function saveProblem(): string | null {
-    if (!type) return 'Choose what was done.';
+  function saveProblem(): SaveProblem {
+    if (!type) return { field: 'type', message: 'Choose what was done.' };
     return null;
   }
 
   async function persistForm(): Promise<boolean> {
     const p = saveProblem();
-    if (p) { block(p); return false; }
-    clear();
+    if (p) {
+      setProblem((prev) => blocked(prev, p));
+      revealProblem('maint-type-err', { focus: () => typeFieldRef.current });
+      return false;
+    }
+    setProblem(null);
     const fields = {
       date, firearmId: gunId, type,
       performedBy: performedBy.trim(), partsReplaced: parts.trim(), notes: notes.trim()
@@ -188,7 +194,7 @@ export function MaintenanceForm({ gunId, id, onSaved, onCancel, onDirtyChange, o
   }
 
   return (
-    <div className="screen" onChange={clear}>
+    <div className="screen">
       <Navbar title={`${editing ? 'Edit Work' : 'Log Work'}${gunName ? `: ${gunName}` : ''}`}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
@@ -200,10 +206,11 @@ export function MaintenanceForm({ gunId, id, onSaved, onCancel, onDirtyChange, o
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
       <h1 className="large-title">{editing ? 'Edit Work' : 'Log Work'}{gunName ? `: ${gunName}` : ''}</h1>
-      <FormProblem problem={problem} attempt={attempt} />
       <div className="card">
-        <label className="field">What was done
-          <select value={type} onChange={(e) => setType(e.target.value)}>
+        <label className={`field${problem?.field === 'type' ? ' invalid' : ''}`}>What was done
+          <select ref={typeFieldRef} value={type} onChange={(e) => { setType(e.target.value); if (problem?.field === 'type') setProblem(null); }}
+            aria-invalid={problem?.field === 'type' || undefined}
+            aria-describedby={problem?.field === 'type' ? 'maint-type-err' : undefined}>
             <option value="">Choose what was done…</option>
             {/* D3 fix (picker sweep, session 139): a legacy/imported type not in
                 MAINT_TYPES (e.g. 'spring_change') used to fall through to the
@@ -215,6 +222,7 @@ export function MaintenanceForm({ gunId, id, onSaved, onCancel, onDirtyChange, o
             {MAINT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select>
         </label>
+        <FieldProblem id="maint-type-err" problem={problem} field="type" />
         <label className="field">Date
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>

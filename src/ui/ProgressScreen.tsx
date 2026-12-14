@@ -35,6 +35,8 @@ import { filterHidden } from '../lib/listEdits.ts';
 import { ConfirmSheet, Sheet } from './Sheet.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
 import { FormProblem } from './FormProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { revealProblem } from './revealProblem.ts';
 import { Icon } from './Icon.tsx';
 import { SwipeRow } from './SwipeRow.tsx';
 import { InfoTip } from './InfoTip.tsx';
@@ -60,7 +62,8 @@ export function ProgressScreen({ refreshKey, open }: { refreshKey: number; open:
   const [text, setText] = useState('');
   const [category, setCategory] = useState('');
   const [target, setTarget] = useState('');
-  const [goalProblem, setGoalProblem] = useState('');
+  const [goalProblem, setGoalProblem] = useState<SaveProblem>(null);
+  const goalTextRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<Goal | null>(null);
   const [skillSheet, setSkillSheet] = useState<SkillAssessment | 'new' | null>(null);
   const [goldenId, setGoldenId] = useState<string>('');
@@ -118,8 +121,12 @@ export function ProgressScreen({ refreshKey, open }: { refreshKey: number; open:
   }
 
   async function addGoal() {
-    if (!text.trim()) { setGoalProblem('Enter the goal before saving.'); return; }
-    setGoalProblem('');
+    if (!text.trim()) {
+      setGoalProblem((prev) => blocked(prev, { field: 'goalText', message: 'Enter the goal before saving.' }));
+      revealProblem('goal-text-err', { focus: () => goalTextRef.current });
+      return;
+    }
+    setGoalProblem(null);
     await putOne('goals', stampNew({
       text: text.trim(), category: category.trim(), target: target.trim(),
       achieved: false, dateSet: todayKey(), dateAchieved: ''
@@ -181,12 +188,13 @@ export function ProgressScreen({ refreshKey, open }: { refreshKey: number; open:
 
         {adding ? (
           <div className="goal-add">
-            <FormProblem problem={goalProblem} />
-            <label className="field">Goal
-              <input value={text} {...noAutofillProps} name="fl-goal-text" autoFocus
+            <label className={`field${goalProblem?.field === 'goalText' ? ' invalid' : ''}`}>Goal
+              <input ref={goalTextRef} value={text} {...noAutofillProps} name="fl-goal-text" autoFocus
                 enterKeyHint="next"
                 placeholder="Bill Drill under 2.0 seconds"
-                onChange={(e) => setText(e.target.value)}
+                aria-invalid={goalProblem?.field === 'goalText' || undefined}
+                aria-describedby={goalProblem?.field === 'goalText' ? 'goal-text-err' : undefined}
+                onChange={(e) => { setText(e.target.value); if (goalProblem?.field === 'goalText') setGoalProblem(null); }}
                 onKeyDown={(e) => {
                   // Tester-2 F2 (July 16 2026): Enter ADVANCES to Category, it no
                   // longer commits — testers were banking junk goals hidden under
@@ -196,6 +204,7 @@ export function ProgressScreen({ refreshKey, open }: { refreshKey: number; open:
                   if (e.key === 'Enter') { e.preventDefault(); suppressCatOpen.current = true; goalCatRef.current?.focus(); }
                 }} />
             </label>
+            <FieldProblem id="goal-text-err" problem={goalProblem} field="goalText" />
             <SuggestField label="Category (optional)" value={category} onChange={setCategory}
               name="fl-goal-cat" suggestions={filterHidden(cats, hiddenSuggestions, 'goal-categories')} placeholder="Speed"
               inputRef={goalCatRef} enterKeyHint="next" suppressOpenOnFocus={suppressCatOpen}

@@ -58,7 +58,11 @@ export function PractiScoreImport({ onCancel, onSaved }: {
   const [text, setText] = useState('');
   const [parsed, setParsed] = useState<PsMatch | null>(null);
   const [chosenIdx, setChosenIdx] = useState<number | null>(null);
-  const [problem, setProblem] = useState('');
+  // The message plus an attempt counter that goes up each time a non-empty message is set (even the same text),
+  // so a repeat blocked Save re-reveals and re-announces it. Setting '' clears it.
+  const [problemState, setProblemState] = useState<{ message: string; attempt: number }>({ message: '', attempt: 0 });
+  const problem = problemState.message;
+  const setProblem = (message: string) => setProblemState((p) => (message === '' ? { message: '', attempt: p.attempt } : { message, attempt: p.attempt + 1 }));
 
   // Preview fields the user can adjust before saving.
   const [matchName, setMatchName] = useState('');
@@ -750,7 +754,7 @@ export function PractiScoreImport({ onCancel, onSaved }: {
       </Navbar>
       <h1 className="large-title">Import from PractiScore</h1>
 
-      <FormProblem problem={problem} />
+      <FormProblem problem={problem} attempt={problemState.attempt} />
 
       {/* Steel step A — confirm which match this file is, before any picking.
           A folder of identically-shaped, meaninglessly-named files is no

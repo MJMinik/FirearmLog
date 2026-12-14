@@ -21,7 +21,8 @@ import { SuggestField } from './SuggestField.tsx';
 import { InfoTip } from './InfoTip.tsx';
 import { ConfirmSheet, DiscardChangesSheet } from './Sheet.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
-import { FormProblem, useFormProblem } from './FormProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { revealProblem } from './revealProblem.ts';
 import { ListSearch, matchesQuery } from './ListSearch.tsx';
 import { ScreenError } from './ScreenState.tsx';
 
@@ -279,7 +280,11 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
   // 6). '' means "Not gun-specific".
   const [firearmIdSel, setFirearmIdSel] = useState('');
   const [notes, setNotes] = useState('');
-  const { problem, attempt, block, clear } = useFormProblem();
+  const [problem, setProblem] = useState<SaveProblem>(null);
+  const itemFieldRef = useRef<HTMLInputElement>(null);
+  const costFieldRef = useRef<HTMLInputElement>(null);
+  const roundsFieldRef = useRef<HTMLInputElement>(null);
+  const suppressOpen = useRef(false);
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [discarding, setDiscarding] = useState(false);
@@ -351,21 +356,29 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
       { ...can, quantity: Math.max(0, (can.quantity || 0) - link.rounds) }, Date.now()));
   }
 
-  function saveProblem(): string | null {
-    if (!item.trim()) return 'Name the item — "1,000 rds Blazer 115gr", "match belt", whatever it was.';
+  function saveProblem(): SaveProblem {
+    if (!item.trim()) return { field: 'item', message: 'Name the item — "1,000 rds Blazer 115gr", "match belt", whatever it was.' };
     const c = cost.trim() === '' ? 0 : Number(cost);
-    if (!Number.isFinite(c) || c < 0) return 'Cost needs to be a plain number.';
+    if (!Number.isFinite(c) || c < 0) return { field: 'cost', message: 'Cost needs to be a plain number.' };
     const isAmmo = category === 'Ammo Purchase';
     const r = isAmmo && rounds.trim() !== '' ? Number(rounds) : null;
-    if (r !== null && (!Number.isFinite(r) || r < 0)) return 'Rounds needs to be a plain number.';
+    if (r !== null && (!Number.isFinite(r) || r < 0)) return { field: 'rounds', message: 'Rounds needs to be a plain number.' };
     return null;
   }
 
   async function persistForm(): Promise<boolean> {
     if (saving) return false;
     const p = saveProblem();
-    if (p) { block(p); return false; }
-    clear();
+    if (p) {
+      setProblem((prev) => blocked(prev, p));
+      const fieldRef = p.field === 'cost' ? costFieldRef : p.field === 'rounds' ? roundsFieldRef : itemFieldRef;
+      // Focus lands here without opening the suggestion list over the message. Only when focus will really move:
+      // a box that already has focus fires no focus event, and the flag would swallow the next real tap.
+      if (p.field === 'item' && document.activeElement !== itemFieldRef.current) suppressOpen.current = true;
+      revealProblem(`purchase-${p.field}-err`, { focus: () => fieldRef.current });
+      return false;
+    }
+    setProblem(null);
     const c = cost.trim() === '' ? 0 : Number(cost);
     const isAmmo = category === 'Ammo Purchase';
     const r = isAmmo && rounds.trim() !== '' ? Number(rounds) : null;
@@ -429,7 +442,7 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
   }
 
   return (
-    <div className="screen" onChange={clear}>
+    <div className="screen">
       <Navbar title={editing ? 'Edit Purchase' : 'Add Purchase'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" disabled={saving} onClick={() => void save()}>
@@ -443,13 +456,12 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
       <h1 className="large-title">{editing ? 'Edit Purchase' : 'Add Purchase'}</h1>
-      <FormProblem problem={problem} attempt={attempt} />
       <div className="card">
         <label className="field">Date
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
         <label className="field">Category
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select value={category} onChange={(e) => { setCategory(e.target.value); if (problem?.field === 'rounds') setProblem(null); }}>
             {/* D4 fix (picker sweep, session 139; blank case closed in the
                 session-140 cold audit): an imported purchase with an unlisted
                 category (e.g. from an older category list) used to fall
@@ -479,24 +491,33 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
             </select>
           </label>
         )}
-        <SuggestField label="Item" value={item} onChange={setItem}
+        <SuggestField label="Item" value={item} onChange={(v) => { setItem(v); if (problem?.field === 'item') setProblem(null); }}
+          inputRef={itemFieldRef} suppressOpenOnFocus={suppressOpen}
+          invalid={problem?.field === 'item'} describedBy="purchase-item-err"
           suggestions={filterHidden(pastItems, hiddenSuggestions, 'purchase-items')}
           placeholder={category === 'Ammo Purchase' ? '1,000 rds Blazer Brass 115gr' : 'Safariland holster'} />
+        <FieldProblem id="purchase-item-err" problem={problem} field="item" />
         <SuggestField label="Vendor (optional)" value={vendor} onChange={setVendor}
           suggestions={filterHidden(pastVendors, hiddenSuggestions, 'vendors')} placeholder="Primary Arms" />
-        <label className="field">Cost ($)
-          <input type="number" inputMode="decimal" min="0" step="0.01" value={cost}
-            onChange={(e) => setCost(e.target.value)} placeholder="0.00" />
+        <label className={`field${problem?.field === 'cost' ? ' invalid' : ''}`}>Cost ($)
+          <input ref={costFieldRef} type="number" inputMode="decimal" min="0" step="0.01" value={cost}
+            onChange={(e) => { setCost(e.target.value); if (problem?.field === 'cost') setProblem(null); }} placeholder="0.00"
+            aria-invalid={problem?.field === 'cost' || undefined}
+            aria-describedby={problem?.field === 'cost' ? 'purchase-cost-err' : undefined} />
         </label>
+        <FieldProblem id="purchase-cost-err" problem={problem} field="cost" />
       </div>
 
       {category === 'Ammo Purchase' && (
         <div className="card">
           <h2>Ammo Details</h2>
-          <label className="field">Rounds purchased
-            <input type="number" inputMode="numeric" min="0" value={rounds}
-              onChange={(e) => setRounds(e.target.value)} placeholder="1000" />
+          <label className={`field${problem?.field === 'rounds' ? ' invalid' : ''}`}>Rounds purchased
+            <input ref={roundsFieldRef} type="number" inputMode="numeric" min="0" value={rounds}
+              onChange={(e) => { setRounds(e.target.value); if (problem?.field === 'rounds') setProblem(null); }} placeholder="1000"
+              aria-invalid={problem?.field === 'rounds' || undefined}
+              aria-describedby={problem?.field === 'rounds' ? 'purchase-rounds-err' : undefined} />
           </label>
+          <FieldProblem id="purchase-rounds-err" problem={problem} field="rounds" />
           <label className="field">Which ammo can
             <select value={ammoId} onChange={(e) => setAmmoId(e.target.value)}>
               <option value="">— Not linked —</option>

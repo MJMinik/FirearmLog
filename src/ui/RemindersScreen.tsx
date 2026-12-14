@@ -25,7 +25,9 @@ import { REMINDER_TEMPLATES, getReminderTemplate } from '../lib/reminderTemplate
 import { buildReminderIcs, icsFileName } from '../lib/ics.ts';
 import { deliverFile } from './deliverFile.ts';
 import { InfoTip } from './InfoTip.tsx';
-import { FormProblem, useFormProblem } from './FormProblem.tsx';
+import { FormProblem } from './FormProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { revealProblem } from './revealProblem.ts';
 import { ConfirmSheet, Sheet } from './Sheet.tsx';
 import { Icon } from './Icon.tsx';
 import type { View } from './nav.ts';
@@ -224,7 +226,14 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
   const [repeatMonths, setRepeatMonths] = useState(String(tpl?.defaultRepeatMonths ?? 3));
   const [everyRounds, setEveryRounds] = useState(tpl?.defaultEveryRounds ? String(tpl.defaultEveryRounds) : '');
 
-  const { problem, attempt, block, clear } = useFormProblem();
+  // One problem at a time. A message about ONE control carries that control's name in `field`; a failed write or
+  // export is not about a control: field 'form', shown at the top.
+  const [problem, setProblem] = useState<SaveProblem>(null);
+  const block = (message: string) => setProblem((prev) => blocked(prev, { field: 'form', message }));
+  const titleFieldRef = useRef<HTMLInputElement>(null);
+  const dueDateFieldRef = useRef<HTMLInputElement>(null);
+  const gunFieldRef = useRef<HTMLSelectElement>(null);
+  const everyRoundsFieldRef = useRef<HTMLInputElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [initialSig, setInitialSig] = useState<string | null>(null);
 
@@ -272,17 +281,17 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   // saveProblem: mirrors save()'s validation without side-effects.
-  function saveProblem(): string | null {
-    if (!title.trim()) return 'Give the reminder a short title.';
+  function saveProblem(): SaveProblem {
+    if (!title.trim()) return { field: 'title', message: 'Give the reminder a short title.' };
     if (trigger === 'date') {
-      if (!dueDate) return 'Pick a due date, or switch this to a round count.';
+      if (!dueDate) return { field: 'dueDate', message: 'Pick a due date, or switch this to a round count.' };
     } else {
-      if (!firearmId) return 'Pick which gun this round-count reminder is for.';
+      if (!firearmId) return { field: 'gun', message: 'Pick which gun this round-count reminder is for.' };
       if (firearms.length > 0 && !firearms.some((g) => g.id === firearmId)) {
-        return 'That gun is no longer in your log — pick one of your guns, or delete this reminder.';
+        return { field: 'gun', message: 'That gun is no longer in your log — pick one of your guns, or delete this reminder.' };
       }
       const iv = Number(everyRounds);
-      if (!Number.isFinite(iv) || iv <= 0) return 'Enter how many rounds between reminders — a number over 0.';
+      if (!Number.isFinite(iv) || iv <= 0) return { field: 'everyRounds', message: 'Enter how many rounds between reminders — a number over 0.' };
     }
     return null;
   }
@@ -344,8 +353,13 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
 
   async function persistForm(): Promise<boolean> {
     const p = saveProblem();
-    if (p) { block(p); return false; }
-    clear();
+    if (p) {
+      setProblem((prev) => blocked(prev, p));
+      const fieldRef = p.field === 'dueDate' ? dueDateFieldRef : p.field === 'gun' ? gunFieldRef : p.field === 'everyRounds' ? everyRoundsFieldRef : titleFieldRef;
+      revealProblem(`reminder-${p.field}-err`, { focus: () => fieldRef.current });
+      return false;
+    }
+    setProblem(null);
     const now = Date.now();
     // Creating the link (spec §4): a brand-new reminder made via the optic's
     // "Set a battery reminder" button stamps its opticId straight away.
@@ -516,18 +530,21 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
   const paused = editing && original?.enabled === false;
 
   return (
-    <div className="screen" onChange={clear}>
+    <div className="screen" onChange={() => setProblem((p) => (p?.field === 'form' ? null : p))}>
       <Navbar title={editing ? 'Edit Reminder' : 'New Reminder'}>
         <button className="back-btn" onClick={onCancel}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
       </Navbar>
       <h1 className="large-title">{editing ? 'Edit Reminder' : 'New Reminder'}</h1>
-      <FormProblem problem={problem} attempt={attempt} />
+      <FormProblem problem={problem?.field === 'form' ? problem.message : ''} attempt={problem?.attempt ?? 0} />
 
       <div className="card">
-        <label className="field">Title
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Optic battery" />
+        <label className={`field${problem?.field === 'title' ? ' invalid' : ''}`}>Title
+          <input ref={titleFieldRef} value={title} onChange={(e) => { setTitle(e.target.value); if (problem?.field === 'title') setProblem(null); }} placeholder="Optic battery"
+            aria-invalid={problem?.field === 'title' || undefined}
+            aria-describedby={problem?.field === 'title' ? 'reminder-title-err' : undefined} />
         </label>
+        <FieldProblem id="reminder-title-err" problem={problem} field="title" />
 
         <label className="field">What brings it up?
           <div className="seg" role="group" aria-label="Reminder trigger" style={{ marginTop: 6 }}>
@@ -540,9 +557,12 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
 
         {trigger === 'date' ? (
           <>
-            <label className="field">Due date
-              <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <label className={`field${problem?.field === 'dueDate' ? ' invalid' : ''}`}>Due date
+              <input ref={dueDateFieldRef} type="date" value={dueDate} onChange={(e) => { setDueDate(e.target.value); if (problem?.field === 'dueDate') setProblem(null); }}
+                aria-invalid={problem?.field === 'dueDate' || undefined}
+                aria-describedby={problem?.field === 'dueDate' ? 'reminder-dueDate-err' : undefined} />
             </label>
+            <FieldProblem id="reminder-dueDate-err" problem={problem} field="dueDate" />
             <label className="field">Repeats
               <select value={repeat ?? 'none'} onChange={(e) => setRepeat(e.target.value as Reminder['repeat'])}>
                 <option value="none">Doesn't repeat</option>
@@ -571,16 +591,22 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
           </>
         ) : (
           <>
-            <label className="field">Which gun?
-              <select value={firearmId} onChange={(e) => setFirearmId(e.target.value)}>
+            <label className={`field${problem?.field === 'gun' ? ' invalid' : ''}`}>Which gun?
+              <select ref={gunFieldRef} value={firearmId} onChange={(e) => { setFirearmId(e.target.value); if (problem?.field === 'gun') setProblem(null); }}
+                aria-invalid={problem?.field === 'gun' || undefined}
+                aria-describedby={problem?.field === 'gun' ? 'reminder-gun-err' : undefined}>
                 <option value="">Choose a gun…</option>
                 {gunOptions.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
               </select>
             </label>
-            <label className="field">Every how many rounds?
-              <input type="number" inputMode="numeric" min="1" value={everyRounds}
-                onChange={(e) => setEveryRounds(e.target.value)} placeholder="5000" />
+            <FieldProblem id="reminder-gun-err" problem={problem} field="gun" />
+            <label className={`field${problem?.field === 'everyRounds' ? ' invalid' : ''}`}>Every how many rounds?
+              <input ref={everyRoundsFieldRef} type="number" inputMode="numeric" min="1" value={everyRounds}
+                onChange={(e) => { setEveryRounds(e.target.value); if (problem?.field === 'everyRounds') setProblem(null); }} placeholder="5000"
+                aria-invalid={problem?.field === 'everyRounds' || undefined}
+                aria-describedby={problem?.field === 'everyRounds' ? 'reminder-everyRounds-err' : undefined} />
             </label>
+            <FieldProblem id="reminder-everyRounds-err" problem={problem} field="everyRounds" />
             {firearmId && selectedRounds !== null && (
               <p className="report-note">
                 This gun has fired {selectedRounds.toLocaleString()} rounds. You'll be reminded once it has

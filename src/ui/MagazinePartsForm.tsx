@@ -9,7 +9,7 @@
 // does not resolve shows NotFound and creates nothing (browser Forward after a
 // delete re-opens this form with the dead id).
 import { Navbar } from './Navbar.tsx';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { Firearm, Magazine, Match, Session } from '../lib/types.ts';
 import { getAll } from '../lib/db.ts';
 import { runOnce } from '../lib/singleFlight.ts';
@@ -25,10 +25,12 @@ import {
 } from '../lib/magParts.ts';
 import {
   beforeFirstLoggedRound, groupMagazinesByFirstGun, logCountOn, parseCostText, parseCountText,
-  partsFormProblem, pastEntryTexts, sameChangeLabels,
+  partsFormProblemAt, pastEntryTexts, sameChangeLabels,
 } from '../lib/magPartsForm.ts';
 import { ConfirmSheet, DiscardChangesSheet } from './Sheet.tsx';
-import { FormProblem, useFormProblem } from './FormProblem.tsx';
+import { FormProblem } from './FormProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { revealProblem } from './revealProblem.ts';
 import { Reveal } from './Reveal.tsx';
 import { useDirtyTracker } from './useDirtyTracker.ts';
 import { NotFound } from './NotFound.tsx';
@@ -91,7 +93,15 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
   const [reason, setReason] = useState<MagReason | ''>('');
   const [cost, setCost] = useState('');
   const [notes, setNotes] = useState('');
-  const { problem, attempt, block, clear } = useFormProblem();
+  // One problem at a time. A message about ONE control carries that control's name in `field`; a failed save,
+  // "no longer on this magazine" and a write refusal are not about a control: field 'form', shown at the top.
+  const [problem, setProblem] = useState<SaveProblem>(null);
+  const block = (message: string) => setProblem((prev) => blocked(prev, { field: 'form', message }));
+  const partFieldRef = useRef<HTMLSelectElement>(null);
+  const otherNameFieldRef = useRef<HTMLInputElement>(null);
+  const dateFieldRef = useRef<HTMLInputElement>(null);
+  const costFieldRef = useRef<HTMLInputElement>(null);
+  const typedRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [confirming, setConfirming] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [loaded, setLoaded] = useState<boolean>(!editing);
@@ -142,10 +152,14 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
   const selectedMags = selected.map((id) => mags.find((m) => m.id === id)).filter((m): m is Magazine => !!m);
   const magLabels = selectedMags.map((m) => (typeof m.label === 'string' ? m.label : ''));
 
-  const formProblem = (): string | null => partsFormProblem({
+  const problemAt = () => partsFormProblemAt({
     part, otherName, magLabels, date, today, countChoice,
     typedTexts: selectedMags.map((m) => typed[m.id] ?? ''), costText: cost,
   }, editing);
+  const formProblem = (): string | null => problemAt()?.message ?? null;
+  // The control a blocked Save points at: its field name (the magazine's id for a typed count) or null for the group.
+  const fieldOf = (p: NonNullable<ReturnType<typeof problemAt>>): string =>
+    p.field === 'typed' ? `typed-${selectedMags[p.index ?? 0]?.id ?? ''}` : p.field;
 
   // One save at a time: a second call while one is running (a double tap, or the
   // unsaved-changes guard racing a tap) is turned away. A failed write is shown and
@@ -169,9 +183,19 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
   }
 
   async function persistOnce(): Promise<boolean> {
-    const p = formProblem();
-    if (p) { block(p); return false; }
-    clear();
+    const found = problemAt();
+    if (found) {
+      const field = fieldOf(found);
+      setProblem((prev) => blocked(prev, { field, message: found.message }));
+      // Focus goes to ONE box or picker. "Tick at least one magazine" is about a group of buttons: the message and outline show, focus stays on Save.
+      const focus = (): HTMLElement | null => (
+        found.field === 'part' ? partFieldRef.current : found.field === 'otherName' ? otherNameFieldRef.current
+          : found.field === 'date' ? dateFieldRef.current : found.field === 'cost' ? costFieldRef.current
+            : found.field === 'typed' ? typedRefs.current[field.slice(6)] ?? null : null);
+      revealProblem(`magpart-${field}-err`, found.field === 'mags' ? {} : { focus });
+      return false;
+    }
+    setProblem(null);
     const costRes = parseCostText(cost);
     const costValue = costRes.ok ? costRes.value : null;
     if (editing) {
@@ -256,11 +280,17 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
     );
   }
 
-  const toggleMag = (id: string) =>
+  // The magazine rows are buttons, so no change event reaches the form: a tick clears the "tick one" message here.
+  const clearMagsProblem = () => setProblem((p) => (p?.field === 'mags' ? null : p));
+  const toggleMag = (id: string) => {
+    clearMagsProblem();
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  const toggleGroup = (ids: string[]) =>
+  };
+  const toggleGroup = (ids: string[]) => {
+    clearMagsProblem();
     setSelected((prev) => (ids.every((id) => prev.includes(id))
       ? prev.filter((x) => !ids.includes(x)) : [...prev, ...ids.filter((id) => !prev.includes(id))]));
+  };
 
   // Folded: the magazine this form was opened from stays on its own row and the
   // rest wait behind the disclosure. Only when it was opened from that magazine's
@@ -299,7 +329,7 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
   const lockedMag = editing ? mags.find((m) => m.id === magId) : undefined;
 
   return (
-    <div className="screen" onChange={clear}>
+    <div className="screen" onChange={() => setProblem((p) => (p?.field === 'form' ? null : p))}>
       <Navbar title={editing ? 'Edit Parts Change' : 'Log a Parts Change'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" disabled={saving} aria-disabled={saving} onClick={() => void save()}>
@@ -313,7 +343,7 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
           onSave={formProblem() === null ? () => void save() : undefined} />
       )}
       <h1 key="title" className="large-title">{editing ? 'Edit Parts Change' : 'Log a Parts Change'}</h1>
-      <FormProblem problem={problem} attempt={attempt} />
+      <FormProblem problem={problem?.field === 'form' ? problem.message : ''} attempt={problem?.attempt ?? 0} />
 
       <div className="card">
         {editing && entry ? (
@@ -326,20 +356,31 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
             {/* A short list of mutually exclusive choices, the way the older forms
                 (Work type, Bullet type, Repeat) present one: a labelled picker. Five
                 buttons wrapped into an uneven 2-2-1 grid. */}
-            <label className="field">Part replaced
-              <select aria-label="Part replaced" value={part} onChange={(e) => setPart(e.target.value as MagPartName | '')}>
+            <label className={`field${problem?.field === 'part' ? ' invalid' : ''}`}>Part replaced
+              <select ref={partFieldRef} aria-label="Part replaced" value={part}
+                onChange={(e) => { setPart(e.target.value as MagPartName | ''); if (problem?.field === 'part') setProblem(null); }}
+                aria-invalid={problem?.field === 'part' || undefined}
+                aria-describedby={problem?.field === 'part' ? 'magpart-part-err' : undefined}>
                 <option value="">Choose a part</option>
                 {MAG_PART_CHOICES.map((p) => <option key={p} value={p}>{MAG_PART_LABELS[p]}</option>)}
               </select>
             </label>
+            <FieldProblem id="magpart-part-err" problem={problem} field="part" />
             {part === 'other' && (
-              <label className="field">Part name
-                <input value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="Such as lock plate"
-                  autoComplete="off" name="fl-magpart-other" />
-              </label>
+              <>
+                <label className={`field${problem?.field === 'otherName' ? ' invalid' : ''}`}>Part name
+                  <input ref={otherNameFieldRef} value={otherName} onChange={(e) => { setOtherName(e.target.value); if (problem?.field === 'otherName') setProblem(null); }} placeholder="Such as lock plate"
+                    autoComplete="off" name="fl-magpart-other"
+                    aria-invalid={problem?.field === 'otherName' || undefined}
+                    aria-describedby={problem?.field === 'otherName' ? 'magpart-otherName-err' : undefined} />
+                </label>
+                <FieldProblem id="magpart-otherName-err" problem={problem} field="otherName" />
+              </>
             )}
             <h2>Magazines</h2>
             {mags.length === 0 && <p className="report-note">No magazines yet. Add one from the Magazines screen first.</p>}
+            <FieldProblem id="magpart-mags-err" problem={problem} field="mags" />
+            <div className={problem?.field === 'mags' ? 'problem-group problem-group-pad' : undefined}>
             {folded && (
               <>
                 {mags.filter((m) => m.id === magId).map((m) => {
@@ -360,14 +401,18 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
               </>
             )}
             {folded ? <Reveal label="Also replaced on other magazines">{groupList}</Reveal> : groupList}
+            </div>
           </>
         )}
       </div>
 
       <div className="card">
-        <label className="field">Date
-          <input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+        <label className={`field${problem?.field === 'date' ? ' invalid' : ''}`}>Date
+          <input ref={dateFieldRef} type="date" value={date} max={today} onChange={(e) => { setDate(e.target.value); if (problem?.field === 'date') setProblem(null); }}
+            aria-invalid={problem?.field === 'date' || undefined}
+            aria-describedby={problem?.field === 'date' ? 'magpart-date-err' : undefined} />
         </label>
+        <FieldProblem id="magpart-date-err" problem={problem} field="date" />
         {sameLabels.length > 0 && (
           <p className="report-note" role="status">
             {sameLabels.join(', ')} already {sameLabels.length === 1 ? 'has' : 'have'} a {partWord} change logged on this date. You can still save.
@@ -396,10 +441,15 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
           </p>
         )}
         {countChoice === 'typed' && selectedMags.map((m) => (
-          <label className="field" key={m.id}>Rounds at replacement, {m.label}
-            <input type="number" inputMode="numeric" min="0" step="1" value={typed[m.id] ?? ''}
-              onChange={(e) => setTyped((prev) => ({ ...prev, [m.id]: e.target.value }))} />
-          </label>
+          <Fragment key={m.id}>
+            <label className={`field${problem?.field === `typed-${m.id}` ? ' invalid' : ''}`}>Rounds at replacement, {m.label}
+              <input ref={(el) => { typedRefs.current[m.id] = el; }} type="number" inputMode="numeric" min="0" step="1" value={typed[m.id] ?? ''}
+                onChange={(e) => { setTyped((prev) => ({ ...prev, [m.id]: e.target.value })); if (problem?.field === `typed-${m.id}`) setProblem(null); }}
+                aria-invalid={problem?.field === `typed-${m.id}` || undefined}
+                aria-describedby={problem?.field === `typed-${m.id}` ? `magpart-typed-${m.id}-err` : undefined} />
+            </label>
+            <FieldProblem id={`magpart-typed-${m.id}-err`} problem={problem} field={`typed-${m.id}`} />
+          </Fragment>
         ))}
         {countChoice === 'unknown' && (
           <p className="report-note">Rounds since this change will show as not known.</p>
@@ -421,9 +471,13 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
             {MAG_REASON_CHOICES.map((r) => <option key={r} value={r}>{MAG_REASON_LABELS[r]}</option>)}
           </select>
         </label>
-        <label className="field">Cost each (optional)
-          <input type="number" inputMode="decimal" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} />
+        <label className={`field${problem?.field === 'cost' ? ' invalid' : ''}`}>Cost each (optional)
+          <input ref={costFieldRef} type="number" inputMode="decimal" min="0" step="0.01" value={cost}
+            onChange={(e) => { setCost(e.target.value); if (problem?.field === 'cost') setProblem(null); }}
+            aria-invalid={problem?.field === 'cost' || undefined}
+            aria-describedby={problem?.field === 'cost' ? 'magpart-cost-err' : undefined} />
         </label>
+        <FieldProblem id="magpart-cost-err" problem={problem} field="cost" />
         <p className="report-note" style={{ marginTop: -4 }}>Leave blank if you already logged this purchase.</p>
         <label className="field">Note
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />

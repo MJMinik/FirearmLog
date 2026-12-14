@@ -37,7 +37,7 @@ export const noAutofillProps = {
   'data-lpignore': 'true'
 } as const;
 
-export function SuggestField({ label, value, onChange, suggestions, placeholder, name, inputRef, enterKeyHint, onEnter, suppressOpenOnFocus }: {
+export function SuggestField({ label, value, onChange, suggestions, placeholder, name, inputRef, enterKeyHint, onEnter, suppressOpenOnFocus, invalid, describedBy }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
@@ -58,12 +58,17 @@ export function SuggestField({ label, value, onChange, suggestions, placeholder,
   // kept — a real tap/click or typing still opens the list — but the noise of a
   // menu popping open on every Return keypress is cut.
   suppressOpenOnFocus?: MutableRefObject<boolean>;
+  // A blocked save names this field: the label gets the .invalid look and the input is marked
+  // aria-invalid and tied to its message (describedBy). Both are optional; omitted, nothing changes.
+  invalid?: boolean;
+  describedBy?: string;
 }) {
   const [open, setOpen] = useState(false);
   const matches = open ? rankSuggestions(suggestions, value) : [];
   return (
-    <label className="field suggest-anchor">{label}
+    <label className={`field suggest-anchor${invalid ? ' invalid' : ''}`}>{label}
       <input value={value} placeholder={placeholder} {...noAutofillProps}
+        aria-invalid={invalid || undefined} aria-describedby={invalid ? describedBy : undefined}
         name={name} ref={inputRef} enterKeyHint={enterKeyHint}
         onChange={(e) => { onChange(e.target.value); setOpen(true); }}
         onFocus={() => {

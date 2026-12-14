@@ -8,7 +8,7 @@ import { buildCostsView } from '../src/lib/costsView.ts';
 import { sparePartCostRows, magPartStatuses } from '../src/lib/magParts.ts';
 import {
   beforeFirstLoggedRound, firstLoggedRoundDate, groupMagazinesByFirstGun, intervalsFromTexts,
-  parseCostText, parseCountText, partLine, partsFormProblem, pastEntryTexts, recommendedLine,
+  parseCostText, parseCountText, partLine, partsFormProblem, partsFormProblemAt, pastEntryTexts, recommendedLine,
   sameChangeLabels, NO_GUN_GROUP,
 } from '../src/lib/magPartsForm.ts';
 import { CSV_TABLES, buildLookup, csvTable, expandMagPartChanges } from '../src/lib/csvTables.ts';
@@ -280,4 +280,45 @@ test('CSV: an odd history (object, non-object rows) never throws, and the regist
   };
   assert.equal(expandMagPartChanges(stores).length, 1);
   for (const t of CSV_TABLES) assert.doesNotThrow(() => t.toText(stores, buildLookup(stores)));
+});
+
+test('partsFormProblemAt: the words are exactly partsFormProblem\'s, and it names the control at fault', () => {
+  const ok = {
+    part: 'spring', otherName: '', magLabels: ['A03', 'A04'], date: '2026-05-01', today: '2026-06-01',
+    countChoice: 'log', typedTexts: ['', ''], costText: '',
+  } as const;
+  const cases: { name: string; input: Parameters<typeof partsFormProblem>[0]; editing: boolean; field: string | null; index?: number }[] = [
+    { name: 'fine', input: { ...ok }, editing: false, field: null },
+    { name: 'no part', input: { ...ok, part: '' }, editing: false, field: 'part' },
+    { name: 'other, no name', input: { ...ok, part: 'other' }, editing: false, field: 'otherName' },
+    { name: 'other, blank spaces', input: { ...ok, part: 'other', otherName: '   ' }, editing: false, field: 'otherName' },
+    { name: 'no magazine', input: { ...ok, magLabels: [], typedTexts: [] }, editing: false, field: 'mags' },
+    { name: 'blank date', input: { ...ok, date: '' }, editing: false, field: 'date' },
+    { name: 'not a date', input: { ...ok, date: 'soon' }, editing: false, field: 'date' },
+    { name: 'future date', input: { ...ok, date: '2026-06-02' }, editing: false, field: 'date' },
+    { name: 'typed count blank, first', input: { ...ok, countChoice: 'typed', typedTexts: ['', '3'] }, editing: false, field: 'typed', index: 0 },
+    { name: 'typed count blank, second', input: { ...ok, countChoice: 'typed', typedTexts: ['10', ''] }, editing: false, field: 'typed', index: 1 },
+    { name: 'typed count not whole', input: { ...ok, countChoice: 'typed', typedTexts: ['10', '2.5'] }, editing: false, field: 'typed', index: 1 },
+    { name: 'typed counts fine', input: { ...ok, countChoice: 'typed', typedTexts: ['10', '0'] }, editing: false, field: null },
+    { name: 'bad cost', input: { ...ok, costText: '-1' }, editing: false, field: 'cost' },
+    { name: 'cost zero', input: { ...ok, costText: '0' }, editing: false, field: null },
+    { name: 'editing skips part and magazine', input: { ...ok, part: '', magLabels: [] }, editing: true, field: null },
+    { name: 'editing, bad date', input: { ...ok, date: '' }, editing: true, field: 'date' },
+    { name: 'editing, bad cost', input: { ...ok, costText: 'x' }, editing: true, field: 'cost' },
+    // Two faults at once: the control named must be the one whose words are shown (the order of the checks).
+    { name: 'no part and bad date', input: { ...ok, part: '', date: '' }, editing: false, field: 'part' },
+    { name: 'other with no name and no magazine', input: { ...ok, part: 'other', magLabels: [], typedTexts: [] }, editing: false, field: 'otherName' },
+    { name: 'no magazine and bad cost', input: { ...ok, magLabels: [], typedTexts: [], costText: '-1' }, editing: false, field: 'mags' },
+    { name: 'bad date and blank typed count', input: { ...ok, date: '', countChoice: 'typed', typedTexts: ['', ''] }, editing: false, field: 'date' },
+    { name: 'blank typed count and bad cost', input: { ...ok, countChoice: 'typed', typedTexts: ['5', ''], costText: '-1' }, editing: false, field: 'typed', index: 1 },
+    { name: 'editing, blank typed count', input: { ...ok, countChoice: 'typed', typedTexts: ['', '2'] }, editing: true, field: 'typed', index: 0 },
+    { name: 'editing, future date and bad cost', input: { ...ok, date: '2026-06-02', costText: 'x' }, editing: true, field: 'date' },
+  ];
+  for (const c of cases) {
+    const old = partsFormProblem(c.input, c.editing);
+    const at = partsFormProblemAt(c.input, c.editing);
+    assert.equal(at?.message ?? null, old, `${c.name}: same words`);
+    assert.equal(at?.field ?? null, c.field, `${c.name}: control`);
+    if (c.index !== undefined) assert.equal(at?.index, c.index, `${c.name}: which magazine`);
+  }
 });

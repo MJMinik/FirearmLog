@@ -19,6 +19,8 @@ import { InfoTip } from './InfoTip.tsx';
 import { Icon } from './Icon.tsx';
 import { SuggestField, noAutofillProps } from './SuggestField.tsx';
 import { FormProblem, useFormProblem } from './FormProblem.tsx';
+import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
+import { revealProblem } from './revealProblem.ts';
 import { ownedGuns } from '../lib/gunStatus.ts';
 
 export function OpticsScreen({ refreshKey, onBack, openOpticForm, openReminderForm, openReminder }: {
@@ -371,7 +373,8 @@ export function OpticForm({ id, firearmId, onSaved, onCancel, onDirtyChange, onS
   // gun form's field.
   const [pricePaid, setPricePaid] = useState('');
   const [notes, setNotes] = useState('');
-  const { problem, attempt, block, clear } = useFormProblem();
+  const [problem, setProblem] = useState<SaveProblem>(null);
+  const pricePaidFieldRef = useRef<HTMLInputElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   // AUDIT FIX (July 20 2026): gate the dirty baseline on the async load so
@@ -411,19 +414,24 @@ export function OpticForm({ id, firearmId, onSaved, onCancel, onDirtyChange, onS
     return () => { alive = false; };
   }, [id, firearmId]);
 
-  function saveProblem(): string | null {
-    if (!make.trim() && !model.trim()) return 'Give the optic a make or model.';
+  function saveProblem(): SaveProblem {
+    // Make OR model: a group of two boxes, so the message sits on the group and focus stays on Save.
+    if (!make.trim() && !model.trim()) return { field: 'makeModel', message: 'Give the optic a make or model.' };
     // 0 is a legitimate answer (a gift, a trade, a giveaway) — only reject
     // negative or non-numeric, not zero.
     const pp = pricePaid.trim() === '' ? null : Number(pricePaid);
-    if (pp !== null && (!Number.isFinite(pp) || pp < 0)) return 'What you paid needs to be a plain number (or left blank).';
+    if (pp !== null && (!Number.isFinite(pp) || pp < 0)) return { field: 'pricePaid', message: 'What you paid needs to be a plain number (or left blank).' };
     return null;
   }
 
   async function persistForm(): Promise<boolean> {
     const p = saveProblem();
-    if (p) { block(p); return false; }
-    clear();
+    if (p) {
+      setProblem((prev) => blocked(prev, p));
+      revealProblem(p.field === 'pricePaid' ? 'optic-pricepaid-err' : 'optic-group-err', p.field === 'pricePaid' ? { focus: () => pricePaidFieldRef.current } : {});
+      return false;
+    }
+    setProblem(null);
     const pp = pricePaid.trim() === '' ? null : Number(pricePaid);
     const fields = {
       firearmId: firearmIdSel, make: make.trim(), model: model.trim(),
@@ -475,7 +483,7 @@ export function OpticForm({ id, firearmId, onSaved, onCancel, onDirtyChange, onS
   );
 
   return (
-    <div className="screen" onChange={clear}>
+    <div className="screen">
       <Navbar title={original ? 'Edit Optic' : 'New Optic'}>
         <button className="back-btn" onClick={() => (dirty ? setDiscarding(true) : onCancel())}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
@@ -487,7 +495,6 @@ export function OpticForm({ id, firearmId, onSaved, onCancel, onDirtyChange, onS
           onSave={saveProblem() === null ? () => void save() : undefined} />
       )}
       <h1 className="large-title">{original ? 'Edit Optic' : 'New Optic'}</h1>
-      <FormProblem problem={problem} attempt={attempt} />
       <div className="card">
         <label className="field">Firearm
           <select value={firearmIdSel} onChange={(e) => setFirearmIdSel(e.target.value)}>
@@ -495,10 +502,14 @@ export function OpticForm({ id, firearmId, onSaved, onCancel, onDirtyChange, onS
             {ownedGuns(firearms, [firearmIdSel]).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </label>
-        <SuggestField label="Make" value={make} onChange={setMake} name="fl-optic-make"
+        <FieldProblem id="optic-group-err" problem={problem} field="makeModel" />
+        <div className={problem?.field === 'makeModel' ? 'problem-group problem-group-pad' : undefined}
+          style={problem?.field === 'makeModel' ? { marginBottom: 12 } : undefined}>
+        <SuggestField label="Make" value={make} onChange={(v) => { setMake(v); if (problem?.field === 'makeModel') setProblem(null); }} name="fl-optic-make"
           suggestions={filterHidden(makeSuggestions, hiddenSuggestions, 'optic-makes')} placeholder="Trijicon" />
-        <SuggestField label="Model" value={model} onChange={setModel} name="fl-optic-model"
+        <SuggestField label="Model" value={model} onChange={(v) => { setModel(v); if (problem?.field === 'makeModel') setProblem(null); }} name="fl-optic-model"
           suggestions={filterHidden(modelSuggestions, hiddenSuggestions, 'optic-models')} placeholder="RMR Type 2" />
+        </div>
         <label className="field">Install date
           <input type="date" value={installDate} onChange={(e) => setInstallDate(e.target.value)} />
         </label>
@@ -522,10 +533,13 @@ export function OpticForm({ id, firearmId, onSaved, onCancel, onDirtyChange, onS
           <textarea rows={3} value={settingsSnapshot} onChange={(e) => setSettingsSnapshot(e.target.value)}
             placeholder="Brightness setting, mode, etc." />
         </label>
-        <label className="field">What you paid
-          <input type="number" inputMode="decimal" min="0" step="0.01" value={pricePaid}
-            onChange={(e) => setPricePaid(e.target.value)} placeholder="0.00" />
+        <label className={`field${problem?.field === 'pricePaid' ? ' invalid' : ''}`}>What you paid
+          <input ref={pricePaidFieldRef} type="number" inputMode="decimal" min="0" step="0.01" value={pricePaid}
+            onChange={(e) => { setPricePaid(e.target.value); if (problem?.field === 'pricePaid') setProblem(null); }} placeholder="0.00"
+            aria-invalid={problem?.field === 'pricePaid' || undefined}
+            aria-describedby={problem?.field === 'pricePaid' ? 'optic-pricepaid-err' : undefined} />
         </label>
+        <FieldProblem id="optic-pricepaid-err" problem={problem} field="pricePaid" />
         <label className="field">Notes
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
