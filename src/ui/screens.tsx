@@ -968,9 +968,16 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
   );
 }
 
-export function LogScreen({ refreshKey, open }: { refreshKey: number; open: (v: View) => void }) {
+export function LogScreen({ refreshKey, open: openView }: { refreshKey: number; open: (v: View) => void }) {
   const { firearms, sessions, trashed, matches, ammo, loaded, error, reload } = useData(refreshKey);
   const [mode, setMode] = useState<'list' | 'calendar'>('list');
+  // Decision 104 returns Back and Cancel to the place in the LIST. This screen
+  // always comes back showing the List (the List/Calendar choice is not kept
+  // across a visit to another screen), so a position measured on the Calendar
+  // would land at an unrelated spot in the List. Anything opened while the
+  // Calendar is showing therefore records the top, which is where a return
+  // from the Calendar has always landed. Every open() below goes through this.
+  const open = (v: View) => { if (mode === 'calendar') window.scrollTo(0, 0); openView(v); };
   // Session-persistent by design (session 75, July 23 2026 — extension of the
   // Compete filter conferral, approved "1"): initialized from the module-scope
   // holder rather than always-empty, and every change writes back to it — see

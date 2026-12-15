@@ -50,9 +50,19 @@ import { ErrorBoundary } from './ui/ErrorBoundary.tsx';
 import { applyLicenceFragment, refreshLicenceStatus } from './lib/licenceState.ts';
 import type { FragmentOutcome } from './lib/licenceState.ts';
 import { licenceCardLine } from './ui/LicenceCard.tsx';
+import { cancelScrollReturn, rememberScroll, scrollReturn } from './ui/scrollReturn.ts';
+import type { HistoryEntryState } from './ui/scrollReturn.ts';
 
 export function App() {
-  const [tab, setTabState] = useState<TabId>('home');
+  const [tab, setTabStateRaw] = useState<TabId>('home');
+  // Mirrors `tab` for handlers that must read the CURRENT tab synchronously
+  // (push, below); setTabState is the single writer that keeps both in step.
+  const tabRef = useRef<TabId>('home');
+  const setTabState = (t: TabId) => { tabRef.current = t; setTabStateRaw(t); };
+  // True while the screen on top is an existing session opened straight from
+  // the Log list (decision 104). A ref for the same reason as viewRef: the
+  // popstate handler is registered once and must read the current value.
+  const fromLogListRef = useRef(false);
   const [view, setViewState] = useState<View | null>(null);
   // F3: the popstate handler is registered once, so it can't read `view` from
   // React state (it would be stale). This ref always mirrors the current view;
@@ -144,11 +154,28 @@ export function App() {
   // Opening a screen or switching tabs should land at the top, not wherever the
   // previous screen happened to be scrolled (the whole document scrolls, on
   // phone and desktop alike). rAF so it runs after the new screen has rendered.
-  const scrollTop = () => requestAnimationFrame(() => window.scrollTo(0, 0));
+  // cancelScrollReturn first: a return-to-place still waiting for a slow list
+  // (decision 104, below) must never fight the snap-to-top of a newer screen.
+  const scrollTop = () => { cancelScrollReturn(); requestAnimationFrame(() => window.scrollTo(0, 0)); };
 
   // Views live in browser history so Back works (and never blanks the app).
+  // Decision 104: just before a screen is opened on top of the current one,
+  // the current history entry is told how far down the page was scrolled, so
+  // Back / Cancel can return to that place (see onPop and ui/scrollReturn.ts).
+  // fromLogList marks an existing session opened while the Log tab itself was
+  // showing (from its list, its calendar, or the computer's menu bar); saving
+  // that edit pops back to the same place in the Log (session-form's onSaved,
+  // below) instead of jumping to the top of the Log.
   const push = (v: View) => {
-    history.pushState({ view: v }, '');
+    // A return-to-place still waiting on a slow list must not outlive the
+    // navigation that replaces it (the numbers deep link below returns before
+    // scrollTop(), which is the other place this is cancelled).
+    cancelScrollReturn();
+    rememberScroll(tabRef.current);
+    const fromLogList = v.kind === 'session-form' && !!v.id && viewRef.current === null && tabRef.current === 'log';
+    const entry: HistoryEntryState<View> = fromLogList ? { view: v, fromLogList: true } : { view: v };
+    fromLogListRef.current = fromLogList;
+    history.pushState(entry, '');
     setView(v);
     // A section-deep-linked wiki view scrolls itself to that section (NumbersGuide);
     // skipping the snap-to-top here removes the race that intermittently left the
@@ -156,10 +183,18 @@ export function App() {
     if (v.kind === 'numbers' && v.section) return;
     scrollTop();
   };
-  const replace = (v: View | null) => { history.replaceState({ view: v }, ''); setView(v); };
+  const replace = (v: View | null) => { fromLogListRef.current = false; history.replaceState({ view: v }, ''); setView(v); };
   const back = () => history.back();
 
   useEffect(() => {
+    // Decision 104: the app restores scroll positions itself (onPop, below).
+    // Left on 'auto', the browser also tries, at a moment when the returning
+    // list has not loaded yet and the page is one line tall; the two then
+    // fight. 'manual' takes the browser out of it. (Two screens still place
+    // themselves after their own load, and are meant to: Drills brings the
+    // reopened drill into view, and the numbers guide scrolls to a section.)
+    // Guarded: a browser without the property simply keeps its old behaviour.
+    try { history.scrollRestoration = 'manual'; } catch { /* older browser: nothing to switch off */ }
     history.replaceState({ view: null }, '');
     const onPop = (e: PopStateEvent) => {
       // F3: browser Back with unsaved session edits. The pop has already
@@ -169,17 +204,34 @@ export function App() {
       // replay lands in the branch below and navigates normally.
       // Save-from-guard: snapshot the saver at park time (same as guardNav).
       if (formDirty.current) {
-        history.pushState({ view: viewRef.current }, '');
+        // The re-pushed entry keeps the form's fromLogList mark (decision 104),
+        // so "Keep editing" then Save still returns to the place in the Log.
+        const again: HistoryEntryState<View> = fromLogListRef.current
+          ? { view: viewRef.current, fromLogList: true } : { view: viewRef.current };
+        history.pushState(again, '');
         const saver = formSaver.current;
         setPendingNav({ go: () => { formDirty.current = false; history.back(); }, saver });
         return;
       }
-      const st = e.state as { view?: View | null } | null;
+      const st = e.state as HistoryEntryState<View> | null;
       const v = st?.view ?? null;
       // (F11: the retired Import screen's history special-case is gone with
       // its view kind — a stale history entry with an unknown kind simply
       // falls through the route chain and renders the active tab. Safe.)
+      fromLogListRef.current = st?.fromLogList === true;
       setView(v);
+      // Decision 104: return to the place this screen was left at. An entry
+      // nothing was opened from has no saved position and lands at the top.
+      // A position saved on a TAB (no screen on top) is used only while that
+      // same tab is showing: tabs are not in browser history, so Back can
+      // reach the entry Home was left on while the Log is the tab on screen,
+      // and Home's position means nothing there.
+      const saved = typeof st?.scrollY === 'number' && (v !== null || st.scrollTab === tabRef.current)
+        ? st.scrollY : null;
+      // The numbers guide scrolls itself to a section it was opened on; with
+      // no position of our own to restore, leave that alone (browser Forward).
+      if (saved === null && v?.kind === 'numbers' && v.section) { cancelScrollReturn(); return; }
+      scrollReturn(saved ?? 0);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -335,7 +387,20 @@ export function App() {
     content = <SessionForm id={v.id} initialPlanned={v.planned} convert={v.convert} initialDate={v.date}
       onCancel={back}
       onDeleted={() => { refresh(); setTab('log'); }}
-      onSaved={() => { refresh(); setTab('log'); }}
+      // Decision 104: an EDIT of a session opened from the Log tab pops back
+      // to the same place in the Log (the form clears its dirty flag before
+      // onSaved, so the pop is not parked by the guard -- the same contract
+      // reminder-form's back() relies on). Everything else still lands at the
+      // top of the Log: a brand-new session, and an edit opened from anywhere
+      // other than the Log. (A plan opened from the Log and turned into a
+      // logged session counts as an edit here and returns to the place.) The
+      // tab check covers a page reload, after which the entry underneath no
+      // longer shows the Log.
+      onSaved={() => {
+        refresh();
+        if (v.id && fromLogListRef.current && tabRef.current === 'log') back();
+        else setTab('log');
+      }}
       onDirtyChange={reportFormDirty} onSaverChange={reportFormSaver} />;
   } else if (view?.kind === 'drills') {
     content = <DrillsScreen refreshKey={refreshKey}
