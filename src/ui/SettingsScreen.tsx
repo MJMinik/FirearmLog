@@ -250,7 +250,7 @@ export function SettingsScreen({ onBack, open }: { onBack: () => void; open?: (v
           </div>
         ))}
         <label className="field">Name as it appears in results
-          <input value={draft} disabled={!loaded} placeholder="Minik, Michael"
+          <input value={draft} disabled={!loaded} placeholder="Lastname, Firstname"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addName(); } }} />
         </label>
@@ -258,7 +258,7 @@ export function SettingsScreen({ onBack, open }: { onBack: () => void; open?: (v
           onClick={() => void addName()}>Add name</button>
         {nameProblem && <p className="report-note" role="alert" style={{ marginTop: 8 }}>{nameProblem}</p>}
         <label className="field">USPSA #
-          <input value={uspsaNumber} disabled={!loaded} placeholder="A185231" maxLength={24}
+          <input value={uspsaNumber} disabled={!loaded} placeholder="A000000" maxLength={24}
             onChange={(e) => setUspsaNumber(e.target.value)}
             onBlur={() => void saveUspsaNumber()} />
         </label>
