@@ -1067,3 +1067,31 @@ test.describe('PractiScore import: a repeated blocked "Save match" brings the me
     expect(await inView(), 'second press: message is back in view').toBe(true);
   });
 });
+
+test.describe('A tap on a suggestion box that already holds the cursor opens its list', () => {
+  // After a refused save the form puts the cursor in the box at fault WITHOUT opening the list (so the
+  // message is not covered). The cursor is then already there, so the next tap fires no focus event:
+  // the tap itself has to open the list.
+  const CASES: { name: string; label: RegExp; reach: (p: Pg) => Promise<void> }[] = [
+    { name: 'Part name', label: /^Part name/, reach: async (p) => { await gotoSection(p, 'Parts'); await addBtn(p, '+ Add Part'); } },
+    { name: 'Purchase item', label: /^Item/, reach: async (p) => { await gotoSection(p, 'Costs & Purchases'); await addBtn(p, '+ Add Purchase'); } },
+  ];
+  for (const c of CASES) {
+    test(`${c.name}: refused save, list stays shut, then a tap on the box opens it`, async ({ page }) => {
+      await seedDemo(page);
+      await c.reach(page);
+      const input = page.locator('label.suggest-anchor').filter({ hasText: c.label }).locator('input').first();
+      await barSave(page).click();
+      await expect(input).toBeFocused();
+      await expect(page.locator('.suggest-row')).toHaveCount(0);
+      await input.click();
+      await expect(input).toBeFocused();
+      await expect(page.locator('.suggest-row').first()).toBeVisible();
+      // Tapping a suggestion still fills the box and shuts the list.
+      const pick = (await page.locator('.suggest-row').first().textContent()) ?? '';
+      await page.locator('.suggest-row').first().click();
+      await expect(input).toHaveValue(pick);
+      await expect(page.locator('.suggest-row')).toHaveCount(0);
+    });
+  }
+});

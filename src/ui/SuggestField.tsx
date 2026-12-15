@@ -77,6 +77,10 @@ export function SuggestField({ label, value, onChange, suggestions, placeholder,
           if (suppressOpenOnFocus?.current) { suppressOpenOnFocus.current = false; return; }
           setOpen(true);
         }}
+        // A tap on a box that ALREADY holds the cursor fires no focus event, so without this the list
+        // stayed shut after a refused save put the cursor here with the auto-open suppressed
+        // (Michael's iPhone, 15 Dec 2026: "tapping the part name box did not bring up the drop down").
+        onClick={() => setOpen(true)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && onEnter) { e.preventDefault(); setOpen(false); onEnter(); }
         }}
