@@ -39,8 +39,8 @@ function resultLocator(page: Page, id: string) {
 // page that exists only once the page's data has loaded, so "absent" is judged
 // on a finished page, not a loading one.
 const ANCHOR_ABSENT_IN_SAMPLE: Record<string, string> = {
-  'log-deleted': '[data-find-anchor="log-planned"]',
-  'progress-timed': '[data-find-anchor="progress-grid"]',
+  // Empty since the sample gained Recently Deleted and timed skill sets: those
+  // two screens now draw their anchors, so they are checked like the rest.
 };
 
 /** The bottom edge of whatever is pinned to the top: the menu bar, the sample

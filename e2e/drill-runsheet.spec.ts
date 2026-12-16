@@ -46,7 +46,7 @@ test('a drill note typed on the session form is printed on the Session Report', 
   await page.locator('.navbar-action').click();
   await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
-  await page.getByRole('main').locator('.row-tap').first().click();
+  await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
   await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
   const [popup] = await Promise.all([
     page.waitForEvent('popup'),

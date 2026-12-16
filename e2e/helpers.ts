@@ -115,6 +115,30 @@ export async function seedDemo(page: Page): Promise<void> {
   await expect(page.getByText('Live-fire rounds')).toBeVisible();
 }
 
+/**
+ * seedDemo, then empty the Reminders store and reload. The sample log now ships
+ * with reminders, but the specs that build their own reminder through the UI
+ * (and the ones that read an empty Reminders screen) need a clean list so their
+ * text matches stay unambiguous. The sample's own reminders are checked by the
+ * unit suite (tests/demoSample.test.ts).
+ */
+export async function seedDemoNoReminders(page: Page): Promise<void> {
+  await seedDemo(page);
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('firearmlog');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('reminders', 'readwrite');
+      tx.objectStore('reminders').clear();
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+  }));
+  await page.reload();
+  await expect(page.getByText('Live-fire rounds')).toBeVisible({ timeout: 20_000 });
+}
+
 /* Extracted session 138, paying the debt named at the s128 close (two specs
  * carried diverging private copies of this; the picker spec's had already
  * drifted to a bare-number return with no missing-selector guard). One copy

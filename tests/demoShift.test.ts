@@ -171,7 +171,10 @@ test('the watchdog barks: a synthetic field outside EPOCH_KEYS is caught unshift
 
 test('freshness: the newest session lands in [NOW-14d, NOW-7d]', () => {
   const post = shiftDemoDates(loadSnap(), NOW);
-  const sessions = post.stores.sessions as { date: string }[];
+  // Planned sessions are days that have not happened yet (session 164: the sample now
+  // carries a few). "Newest session" here means the newest REAL one, the same rule
+  // demoShift.ts anchors on.
+  const sessions = (post.stores.sessions as { date: string; planned?: boolean }[]).filter((s) => !s.planned);
   const newestMs = Math.max(...sessions.map((s) => Date.parse(`${s.date}T12:00:00Z`)));
   assert.ok(
     newestMs >= NOW - 14 * DAY && newestMs <= NOW - 7 * DAY,
@@ -248,8 +251,9 @@ test('evidence gate opens: at least one gun clears >=3 live sessions and >=200 r
 function newestSessionOrMatchMs(snap: Snapshot): number {
   let newest = -Infinity;
   for (const storeName of ['sessions', 'matches']) {
-    const records = (snap.stores[storeName] ?? []) as { date?: unknown }[];
+    const records = (snap.stores[storeName] ?? []) as { date?: unknown; planned?: unknown }[];
     for (const r of records) {
+      if (r.planned === true) continue; // a plan has not happened; it never anchors (session 164)
       if (typeof r.date === 'string' && ISO_DATE_RE.test(r.date)) {
         const ms = Date.parse(`${r.date}T12:00:00Z`);
         if (ms > newest) newest = ms;
@@ -295,4 +299,45 @@ test('nothing else mutates: media ArrayBuffers keep referential identity, record
   // file on disk had actually been altered.
   const freshCounts = Object.fromEntries(Object.entries(loadSnap().stores).map(([k, v]) => [k, v.length]));
   assert.deepEqual(freshCounts, preCounts);
+});
+
+// ---- planned sessions (session 164): a future plan must never become the anchor ----
+
+test('planned sessions: the shift with a far-future plan in the log equals the shift without it', () => {
+  const without = loadSnap();
+  const base = demoDateShiftMs(without, NOW);
+  assert.notEqual(base, 0);
+  const withPlan = loadSnap();
+  const newest = newestSessionOrMatchMs(withPlan);
+  const planDate = new Date(newest + 40 * DAY).toISOString().slice(0, 10);
+  (withPlan.stores.sessions as unknown[]).push({ id: 'se-999', date: planDate, type: 'practice', planned: true, guns: [], createdAt: newest, updatedAt: newest });
+  assert.equal(demoDateShiftMs(withPlan, NOW), base, 'a plan dated after the newest real session must not move the anchor');
+  // The same plan, if it counted, WOULD change the answer (so this test can fail): prove the premise.
+  const pretendReal = loadSnap();
+  (pretendReal.stores.sessions as unknown[]).push({ id: 'se-998', date: planDate, type: 'practice', planned: false, guns: [], createdAt: newest, updatedAt: newest });
+  assert.notEqual(demoDateShiftMs(pretendReal, NOW), base, 'a real session on that date does anchor, so the exclusion is what the test sees');
+});
+
+test('planned sessions: still shifted like every other record, and upcoming after the shift', () => {
+  const pre = loadSnap();
+  const newest = newestSessionOrMatchMs(pre);
+  const planDate = new Date(newest + 17 * DAY).toISOString().slice(0, 10);
+  (pre.stores.sessions as { id: string; date: string }[]).push(
+    { id: 'se-999', date: planDate, type: 'practice', planned: true, guns: [], createdAt: newest, updatedAt: newest } as never);
+  const shiftMs = demoDateShiftMs(pre, NOW);
+  const post = shiftDemoDates(pre, NOW);
+  const plan = (post.stores.sessions as { id: string; date: string; createdAt: number }[]).find((x) => x.id === 'se-999')!;
+  assert.equal(plan.date, addDaysUtc(planDate, shiftMs / DAY), 'the plan moves by exactly the shift');
+  assert.equal(plan.createdAt, newest + shiftMs);
+  assert.ok(Date.parse(`${plan.date}T12:00:00Z`) > NOW, `the plan (${plan.date}) is in the future after the shift`);
+});
+
+test('planned sessions in the shipped sample are upcoming once loaded, and the real newest session still lands in the window', () => {
+  const post = shiftDemoDates(loadSnap(), NOW);
+  const all = post.stores.sessions as { date: string; planned?: boolean }[];
+  const planned = all.filter((s) => s.planned);
+  assert.ok(planned.length >= 2, 'the sample carries planned sessions');
+  for (const p of planned) assert.ok(Date.parse(`${p.date}T12:00:00Z`) > NOW, `${p.date} must be after NOW`);
+  const newestReal = Math.max(...all.filter((s) => !s.planned).map((s) => Date.parse(`${s.date}T12:00:00Z`)));
+  assert.ok(newestReal >= NOW - 14 * DAY && newestReal <= NOW - 7 * DAY);
 });

@@ -236,8 +236,10 @@ test.describe('Back and Cancel return to the place you left (decision 104)', () 
     await seedDemo(page);
     await gotoSection(page, 'Optics');
     const rows = page.getByRole('main').locator('button[aria-expanded]');
-    await expect(rows).toHaveCount(5);
-    await rows.last().click();
+    // Five optics now (the sample's spare optic is the last row). The RMR has no battery
+    // reminder on it, so its open row still offers "Set a battery reminder".
+    await expect(rows).toHaveCount(6);
+    await rows.filter({ hasText: 'RMR' }).click();
     const reminderBtn = page.getByRole('button', { name: 'Set a battery reminder' });
     await expect(reminderBtn).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 99999));
@@ -246,7 +248,7 @@ test.describe('Back and Cancel return to the place you left (decision 104)', () 
     await reminderBtn.click();
     await expect(page.getByRole('heading', { name: /Reminder/ }).first()).toBeVisible();
     await barCancel(page).click();
-    await expect(page.getByRole('main').locator('button[aria-expanded]')).toHaveCount(5);
+    await expect(page.getByRole('main').locator('button[aria-expanded]')).toHaveCount(6);
     // The page is shorter than the saved place now (the row is closed again).
     const settle = () => page.evaluate(() => {
       const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);

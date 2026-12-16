@@ -17,7 +17,7 @@ test.describe('Section Back navigation', () => {
     await gotoSection(page, 'Guns');
     await expect(page.getByRole('main').getByRole('heading', { name: 'Guns' })).toBeVisible();
     await gotoSection(page, 'Optics');
-    await expect(page.getByRole('main').getByRole('heading', { name: 'Optics' })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('heading', { name: 'Optics' }).first()).toBeVisible();
 
     // The section Back button is in the DOM but hidden by CSS at this breakpoint.
     await expect(page.locator('main .section-back')).toBeHidden();
@@ -29,7 +29,7 @@ test.describe('Section Back navigation', () => {
     await page.locator('.navbar-action', { hasText: 'Save' }).click();
 
     // Saved: we're back on the Optics list...
-    await expect(page.getByRole('main').getByRole('heading', { name: 'Optics' })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('heading', { name: 'Optics' }).first()).toBeVisible();
 
     // ...and a SINGLE browser Back lands on Guns — not a duplicate Optics entry.
     await page.goBack();
@@ -41,7 +41,7 @@ test.describe('Section Back navigation', () => {
     await seedDemo(page);
 
     await gotoSection(page, 'Optics'); // reached via the More tab on phone
-    await expect(page.getByRole('main').getByRole('heading', { name: 'Optics' })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('heading', { name: 'Optics' }).first()).toBeVisible();
 
     // On phone the Back button is visible; tapping it returns to More.
     const back = page.locator('main .section-back');

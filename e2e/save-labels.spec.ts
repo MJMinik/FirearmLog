@@ -23,7 +23,7 @@ const FORMS: { name: string; reach: (p: Page) => Promise<void> }[] = [
   { name: 'New Guide', reach: async (p) => { await gotoSection(p, 'Care Guides'); await open(p, '+ Create Your Own Guide'); } },
   { name: 'New Drill', reach: async (p) => { await gotoSection(p, 'Drills'); await open(p, '+ Add Drill'); } },
   { name: 'Log Work', reach: async (p) => { await gotoSection(p, 'Gun Maintenance'); await main(p).getByRole('button', { name: '+ Log Work' }).first().click(); } },
-  { name: 'New Reminder', reach: async (p) => { await gotoSection(p, 'Reminders'); await open(p, '+ Add your own'); } },
+  { name: 'New Reminder', reach: async (p) => { await gotoSection(p, 'Reminders'); await open(p, '+ Add reminder'); } },
   { name: 'Add Purchase', reach: async (p) => { await gotoSection(p, 'Costs & Purchases'); await open(p, '+ Add Purchase'); } },
 ];
 

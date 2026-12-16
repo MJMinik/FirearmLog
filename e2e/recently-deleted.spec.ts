@@ -47,13 +47,14 @@ test.describe('Recently Deleted (App 7)', () => {
 
     // Expand the trash and restore the single entry.
     await trashHeader.click();
+    // The sample log already holds two deleted sessions, so this one is the third.
     const trashRow = page.locator('.trash-row');
-    await expect(trashRow).toHaveCount(1);
-    await trashRow.getByRole('button', { name: 'Restore' }).click();
+    await expect(trashRow).toHaveCount(3);
+    await trashRow.filter({ hasText: 'Planned' }).getByRole('button', { name: 'Restore' }).click();
 
     // The session is back in the list and the trash is empty again.
     await expect(main.locator('.swipe-row', { hasText: '1,357' }).filter({ hasText: 'Planned' })).toHaveCount(1);
-    await expect(page.getByRole('button', { name: /Recently Deleted/ })).toHaveCount(0);
+    await expect(page.locator('.trash-row')).toHaveCount(2);
   });
 
   test('on touch, swiping a logged session explains instead of deleting', async ({ page }) => {
@@ -73,7 +74,9 @@ test.describe('Recently Deleted (App 7)', () => {
     await expect(page.getByText("This one's part of your record")).toBeVisible();
     await page.getByRole('button', { name: 'Not now' }).click();
     await expect(main.locator('.swipe-row', { hasText: '2,468' })).toHaveCount(1);
-    await expect(page.getByRole('button', { name: /Recently Deleted/ })).toHaveCount(0);
+    // Nothing joined the trash: it still holds only the sample's two deleted sessions.
+    await page.getByRole('button', { name: /Recently Deleted/ }).click();
+    await expect(page.locator('.trash-row')).toHaveCount(2);
   });
 
   test('on desktop, the inline Delete icon shows only on planned sessions', async ({ page }) => {

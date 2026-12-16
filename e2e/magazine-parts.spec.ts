@@ -169,8 +169,8 @@ test.describe('Magazine page and the parts change form', () => {
   test('a row tap opens the magazine page, and Edit on the page reaches the form', async ({ page }) => {
     await seedDemo(page);
     await gotoSection(page, 'Magazines');
-    await main(page).locator('.row-tap', { hasText: 'DR9-1' }).first().click();
-    await expect(page.getByRole('heading', { name: 'DR9-1', exact: true })).toBeVisible();
+    await main(page).locator('.row-tap', { hasText: 'STA-2' }).first().click();
+    await expect(page.getByRole('heading', { name: 'STA-2', exact: true })).toBeVisible();
     await expect(main(page).getByText('Lifetime rounds')).toBeVisible();
     await expect(main(page).getByText('Last cleaned')).toBeVisible();
     await expect(main(page).getByRole('heading', { name: 'Parts' })).toBeVisible();
@@ -179,7 +179,7 @@ test.describe('Magazine page and the parts change form', () => {
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Edit Magazine' })).toBeVisible();
     await barCancel(page).click();
-    await expect(page.getByRole('heading', { name: 'DR9-1', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'STA-2', exact: true })).toBeVisible();
   });
 
   test('a single change: the magazine is pre-ticked, and the history shows brand, why and cost', async ({ page }) => {
@@ -229,17 +229,25 @@ test.describe('Magazine page and the parts change form', () => {
       await expect(magToggle(page, l)).toHaveAttribute('aria-pressed', 'true');
     }
     await magToggle(page, 'DR9-4').click();
+    const before = await idbAll<{ label: string; partHistory?: { id: string; part: string }[] }>(page, 'magazines');
     await bottomSave(page).click();
     await expect(listHeading(page)).toBeVisible();
 
-    await expect.poll(async () => (await idbAll<{ partHistory?: unknown[] }>(page, 'magazines')).filter((m) => m.partHistory).length).toBe(3);
-    const mags = await idbAll<{ label: string; partHistory?: { part: string }[] }>(page, 'magazines');
+    // The sample already carries part histories (DR9-1 to DR9-3 two entries each, DR9-4 one), so the batch
+    // must ADD one Tube entry to each of the three and replace nothing, and leave DR9-4 exactly as it was.
+    type Mag = { label: string; partHistory?: { id: string; part: string }[] };
+    await expect.poll(async () => (await idbAll<Mag>(page, 'magazines')).find((x) => x.label === 'DR9-1')?.partHistory?.length).toBe(3);
+    const mags = await idbAll<Mag>(page, 'magazines');
     for (const l of ['DR9-1', 'DR9-2', 'DR9-3']) {
-      const m = mags.find((x) => x.label === l);
-      expect(m?.partHistory?.length, `${l} has one entry`).toBe(1);
-      expect(m?.partHistory?.[0].part).toBe('tube');
+      const h = mags.find((x) => x.label === l)?.partHistory ?? [];
+      const wasBefore = before.find((x) => x.label === l)?.partHistory ?? [];
+      expect(wasBefore.length, `${l} starts with two entries`).toBe(2);
+      expect(h.length, `${l} has exactly one more`).toBe(3);
+      expect(h.slice(0, 2), `${l} keeps its earlier entries untouched`).toEqual(wasBefore);
+      expect(h[2].part).toBe('tube');
     }
-    expect(mags.find((x) => x.label === 'DR9-4')?.partHistory).toBeUndefined();
+    expect(mags.find((x) => x.label === 'DR9-4')?.partHistory, 'the unticked magazine is unchanged').toEqual(before.find((x) => x.label === 'DR9-4')?.partHistory);
+    expect(before.find((x) => x.label === 'DR9-4')?.partHistory?.length).toBe(1);
   });
 
   test('a past date with "Use my own count": every box is required; groups, retired mark and the log hint', async ({ page }) => {

@@ -52,7 +52,7 @@ test.describe('Guns & Rounds collapsible', () => {
 
     // Reopen the saved session — Guns & Rounds loads collapsed (unrelated,
     // unchanged behavior for an EXISTING session).
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
     const gunsCard = page.getByTestId('session-guns-card');
     const disclosure = page.getByTestId('session-guns-disclosure');
@@ -86,7 +86,7 @@ test.describe('Guns & Rounds collapsible', () => {
   test('an existing demo session opens collapsed with a truthful summary', async ({ page }) => {
     await seedDemo(page);
     await gotoTab(page, 'Log');
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
 
     const gunsCard = page.getByTestId('session-guns-card');

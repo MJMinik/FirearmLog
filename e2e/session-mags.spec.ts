@@ -135,7 +135,7 @@ test.describe('Per-session magazine tracking', () => {
     // back exactly, and the sum re-validates against any new gun total. The
     // section loads COLLAPSED (owner decision, session 75); Show reveals it.
     await gotoTab(page, 'Log');
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
     // Editing an existing session loads Guns & Rounds collapsed — open it
     // first so the per-gun Magazines disclosure it contains is even in the DOM.
@@ -173,7 +173,7 @@ test.describe('Per-session magazine tracking', () => {
     // Reopen the saved session: the Magazines section loads collapsed. Guns &
     // Rounds itself also loads collapsed (unrelated, pre-existing behavior) —
     // open it so the Magazines sub-disclosure is in the DOM to check at all.
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
     await openGunsSection(page);
     const disclosure = page.locator('.session-mags .checklist-disclosure');
@@ -217,7 +217,7 @@ test.describe('Per-session magazine tracking', () => {
     // nothing was stored, so nothing is picked. Guns & Rounds itself also
     // loads collapsed on an existing session — open it first so the
     // Magazines sub-disclosure is in the DOM.
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
     await openGunsSection(page);
     await page.getByRole('button', { name: 'Live practice' }).click();
@@ -242,7 +242,7 @@ test.describe('Per-session magazine tracking', () => {
     // summary row lists the saved picks, and no checkboxes render until Show
     // is tapped. Guns & Rounds itself also loads collapsed — open it first so
     // the Magazines sub-disclosure is in the DOM.
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
     await openGunsSection(page);
     const disclosure = page.locator('.session-mags .checklist-disclosure');
@@ -270,7 +270,7 @@ test.describe('Per-session magazine tracking', () => {
     await page.locator('.navbar-action').click();
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
     // Guns & Rounds itself also loads collapsed — open it first so the
     // Magazines sub-disclosure is in the DOM to check at all.
@@ -317,7 +317,7 @@ test.describe('Per-session magazine tracking', () => {
     // And the saved session holds no picks — with no offer to backfill one,
     // because a saved session's history is never filled in from habit.
     await gotoTab(page, 'Log');
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
     await openGunsSection(page);
     await page.locator('.session-mags .checklist-disclosure').click();
@@ -411,7 +411,7 @@ test.describe('Per-session magazine tracking', () => {
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
     // Reopen the saved session: the Condition select shows Mud back.
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
     await openGunsSection(page);
     await magSection.locator('.checklist-disclosure').click();

@@ -74,7 +74,7 @@ test.describe('Malfunction details (App 3a)', () => {
     // Reopen the just-logged session (today's date sorts to the top) — tapping a
     // Log row opens the editable session form directly. The "Log a malfunction"
     // Reveal opens itself (defaultOpen) because this session already has one.
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     const roundFieldAgain = page.locator('label', { hasText: 'Round number' }).locator('input');
     await expect(roundFieldAgain).toHaveValue('47');
   });

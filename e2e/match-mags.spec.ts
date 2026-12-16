@@ -472,7 +472,7 @@ test.describe('Magazines in competitions: the match form', () => {
     await expect(magRow1).toBeVisible();
     await expect(magRow1).not.toContainText('No gun assigned');
     await expect(magRow1).not.toContainText('(retired)');
-    await expect(magRow1.locator('.badge')).toHaveCount(0); // cleaned -> no badge
+    await expect(magRow1.locator('.badge', { hasText: 'Needs cleaning' })).toHaveCount(0); // cleaned -> no cleaning badge (the sample's DR9-1 may still carry a parts badge)
     // The raw record, straight from IndexedDB: the Mark-cleaned write is a
     // full-record replace, so EVERY field family must have survived it, not
     // just the ones a screen happens to render (verify-audit kill: a write of

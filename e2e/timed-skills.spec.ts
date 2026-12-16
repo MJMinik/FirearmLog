@@ -116,7 +116,7 @@ test.describe('Timed skills — Log Session', () => {
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
     // Reopen the just-saved session and open its Session Report.
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
     const [popup] = await Promise.all([
       page.waitForEvent('popup'),
@@ -155,6 +155,16 @@ test.describe('Timed skills — Progress', () => {
   test('the Timed Skills card renders a trend, a PR, and marks a cold set by shape', async ({ page }) => {
     await seedDemo(page);
 
+    // The sample log's own cold Draw sets are drawn as diamonds already; count them first so the
+    // check afterwards is "one more", which fails if cold marking breaks.
+    await gotoTab(page, 'Progress');
+    const sampleCard = page.getByRole('main').locator('.card', { has: page.getByRole('heading', { name: 'Timed Skills' }) });
+    await sampleCard.getByRole('button', { name: 'Draw', exact: true }).click();
+    const sampleDiamonds = sampleCard.locator('svg[role="img"] rect[transform*="rotate(45"]');
+    await expect(sampleCard.locator('svg[role="img"]')).toBeVisible();
+    const diamondsBefore = await sampleDiamonds.count();
+    expect(diamondsBefore, 'the sample has cold draw sets of its own').toBeGreaterThan(0);
+
     // Log two Draw sets on two different sessions — a trend needs 2+ points,
     // and the second is logged cold so the chart's shape-marking is exercised.
     await startSessionWithGun(page, '20');
@@ -163,7 +173,7 @@ test.describe('Timed skills — Progress', () => {
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
     await startSessionWithGun(page, '20');
-    await addDrawSet(page, { best: '1.42', count: '5', cold: true });
+    await addDrawSet(page, { best: '0.90', count: '5', cold: true });
     await page.locator('.navbar-action').click();
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
@@ -172,19 +182,21 @@ test.describe('Timed skills — Progress', () => {
     const card = main.locator('.card', { has: page.getByRole('heading', { name: 'Timed Skills' }) });
     await expect(card).toBeVisible();
 
-    // The Draw chip is offered (data exists); PR shows the faster of the two.
+    // The Draw chip is offered (data exists); PR shows the faster of the two (0.90 s is
+    // under every set in the sample log, so the PR is this test's own set).
     await expect(card.getByRole('button', { name: 'Draw', exact: true })).toBeVisible();
     await expect(card).toContainText('Best Draw');
-    await expect(card).toContainText('1.42s');
+    await expect(card).toContainText('0.90s');
 
     // A trend line rendered (not the "log at least two sets" fallback).
     await expect(card).not.toContainText('Log at least two sets');
     const svg = card.locator('svg[role="img"]');
     await expect(svg).toBeVisible();
     // The cold set is marked by a rotated <rect> (a diamond), never by color
-    // alone — at least one such shape must be present among the plotted marks.
+    // alone.
     const diamonds = svg.locator('rect[transform*="rotate(45"]');
-    await expect(diamonds).toHaveCount(1);
+    // The test's own cold set adds exactly one more diamond to the sample's.
+    await expect(diamonds).toHaveCount(diamondsBefore + 1);
 
     // The discoverability hint is present before any dot is tapped.
     await expect(card).toContainText('Tap a dot (or diamond)');
@@ -194,8 +206,23 @@ test.describe('Timed skills — Progress', () => {
 
   test('no Timed Skills card when no sets have been logged', async ({ page }) => {
     await seedDemo(page);
+    // The sample log carries timed sets, so empty that store first (then reload).
+    await page.evaluate(() => new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('firearmlog');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('skillSets', 'readwrite');
+        tx.objectStore('skillSets').clear();
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => reject(tx.error);
+      };
+    }));
+    await page.reload();
+    await expect(page.getByText('Live-fire rounds')).toBeVisible({ timeout: 20_000 });
     await gotoTab(page, 'Progress');
     const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { name: 'Progress' }).first()).toBeVisible();
     await expect(main.getByRole('heading', { name: 'Timed Skills' })).toHaveCount(0);
   });
 });

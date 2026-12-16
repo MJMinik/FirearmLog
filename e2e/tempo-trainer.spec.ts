@@ -313,7 +313,8 @@ test.describe('Tempo trainer: the class table', () => {
     await expect(row(page, 'A')).toHaveClass(/\bon\b/);
     await expect(main(page).locator('.tempo-readout-class')).toHaveText('A');
     await expect(main(page).locator('.tempo-readout-time')).toHaveText('3.33 s');
-    await expect(summary(page)).toHaveText('Draw 1.00 s, then four beats about 0.58 s apart. Last beat at 3.33 s.');
+    // The sample's timed draw sets give a typical draw of 1.48 s, so that is the starting figure.
+    await expect(summary(page)).toHaveText('Draw 1.48 s, then four beats about 0.46 s apart. Last beat at 3.33 s.');
 
     // Keyboard: the radios are one group, so an arrow key moves the choice.
     await radio(page, 'A').focus();
@@ -446,21 +447,19 @@ test.describe('Tempo trainer: the class table', () => {
 test.describe('Tempo trainer: the draw', () => {
   const DEFAULT_NOTE = 'a working default; set your own. About one second is a common working target for a draw at 7 yards. It is a community figure, not an SCSA one.';
 
-  test('(i) the sample log has no typical draw: 1.00 and the working-default line; its latest Steel division is pre-picked', async ({ page }) => {
+  test('(i) the sample log has a typical draw from its timed sets: 1.48 and the typical-draw line; its latest Steel division is pre-picked', async ({ page }) => {
     await seedDemo(page);
     await openTempo(page, 'Smoke & Hope');
-    await expect(drawField(page)).toHaveValue('1.00');
+    await expect(drawField(page)).toHaveValue('1.48');
     await expect(drawField(page)).toHaveAttribute('type', 'number');
     await expect(drawField(page)).toHaveAttribute('inputmode', 'decimal');
     await expect(drawField(page)).toHaveAttribute('step', '0.01');
-    await expect(main(page).locator('#tempo-draw-note')).toHaveText(DEFAULT_NOTE);
-    // The sample's newest Steel match (May) is stored under the old name
-    // "Rimfire Pistol Open"; the screen shows the name SCSA uses.
+    await expect(main(page).locator('#tempo-draw-note')).toHaveText(/^your typical draw, from /);
+    // The sample's newest Steel match is the rimfire one, stored under the name SCSA uses.
     await expect(divisionSelect(page)).toHaveValue('Rimfire Pistol Optics');
     // Once a draw is typed it is no longer "a working default".
     await drawField(page).fill('1.2');
-    await expect(main(page).locator('#tempo-draw-note')).toHaveText(
-      'About one second is a common working target for a draw at 7 yards. It is a community figure, not an SCSA one.');
+    await expect(main(page).locator('#tempo-draw-note')).toHaveCount(0);
   });
 
   test('(i) a fresh install with no data reaches the screen through Find a screen and gets the defaults', async ({ page }) => {
@@ -479,12 +478,16 @@ test.describe('Tempo trainer: the draw', () => {
     // Open, Five to Go, B: 18.75 and 4.68. Start is ready first time.
     await expect(summary(page)).toHaveText('Draw 1.00 s, then four beats 0.92 s apart. Last beat at 4.68 s.');
     await expect(startBtn(page)).not.toHaveAttribute('aria-disabled', 'true');
+    // Once a draw is typed it is no longer "a working default", but the community-figure line stays.
+    await drawField(page).fill('1.2');
+    await expect(main(page).locator('#tempo-draw-note')).toHaveText(
+      'About one second is a common working target for a draw at 7 yards. It is a community figure, not an SCSA one.');
   });
 
   test('(i) a logged typical draw is pre-filled with its date; a newer one from a trashed session is not', async ({ page }) => {
     await seedDemo(page);
     // Planted through the page's own IndexedDB (the sample has no timed-skill
-    // sets): one typical draw on the newest live session, and a newer-dated
+    // sets of its own here): one typical draw on the newest live session, and a newer-dated
     // one on a session that is in the Trash.
     const liveDate = await page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -1037,7 +1040,7 @@ test.describe('Tempo trainer: nothing is kept', () => {
     await expect(main(page).getByRole('button', { name: 'Use my own figure' })).toBeVisible();
     await expect(radio(page, 'B')).toBeChecked();
     await expect(main(page).locator('.tempo-readout-class')).toHaveText('B');
-    await expect(drawField(page)).toHaveValue('1.00');
+    await expect(drawField(page)).toHaveValue('1.48');
     await expect(main(page).getByRole('button', { name: 'Repeat' })).toHaveAttribute('aria-pressed', 'false');
     await expect(status(page)).toHaveText('');
 
@@ -1049,7 +1052,7 @@ test.describe('Tempo trainer: nothing is kept', () => {
     await page.goForward();
     await expect(tempoTitle(page)).toBeVisible();
     await expect(stageSelect(page)).toHaveValue('2'); // the stage is the address, not a saved setting
-    await expect(drawField(page)).toHaveValue('1.00');
+    await expect(drawField(page)).toHaveValue('1.48');
     await expect(radio(page, 'B')).toBeChecked();
     expect(await snapshot(), 'still nothing stored').toEqual(before);
   });

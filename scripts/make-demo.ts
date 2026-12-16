@@ -19,8 +19,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { buildFlog, type Snapshot } from '../src/lib/flog.ts';
-import { STOCK_DRILLS, stockDrillId } from '../src/lib/stockDrills.ts';
+import { STOCK_DRILLS, STOCK_DRILLS_V1, stockDrillId } from '../src/lib/stockDrills.ts';
+import { attributedRounds } from '../src/lib/mags.ts';
 import type { Media } from '../src/lib/types.ts';
+
+// The zip header in the output carries a local-time stamp, so the bytes would depend on the machine's
+// time zone. Pinning UTC makes the file identical wherever it is built.
+process.env.TZ = 'UTC';
 
 // ---- deterministic RNG (mulberry32) so the demo is stable across rebuilds ----
 function rng(seed: number) {
@@ -48,7 +53,7 @@ type Rec = Record<string, unknown>;
 const stores: Record<string, Rec[]> = {
   firearms: [], sessions: [], drills: [], ammunition: [], purchases: [],
   maintenance: [], malfunctions: [], magazines: [], optics: [], parts: [],
-  goals: [], skills: [], matches: [], classifiers: [], references: [], trash: [],
+  goals: [], skills: [], skillSets: [], matches: [], classifiers: [], references: [], reminders: [], trash: [],
   meta: [],
 };
 const stamp = (isoDate: string) => ({ createdAt: at(isoDate), updatedAt: at(isoDate) });
@@ -133,11 +138,11 @@ function dotTorture(week: number): { score: number; dist: string } {
 // ===================== FIREARMS =====================
 const guns = [
   { id: 'fa-dr920', name: 'Shadow Systems DR920', manufacturer: 'Shadow Systems', model: 'DR920', caliber: '9mm', dateAcquired: '2024-12-20', notes: 'Primary Carry Optics gun.' },
-  { id: 'fa-staccato', name: 'Staccato XC', manufacturer: 'Staccato', model: 'XC', caliber: '9mm', dateAcquired: '2025-05-17', notes: 'Limited Optics build. My nice gun.' },
+  { id: 'fa-staccato', name: 'Staccato XC', manufacturer: 'Staccato', model: 'XC', caliber: '9mm', dateAcquired: '2025-01-10', notes: 'Limited Optics build. My nice gun.' },
   { id: 'fa-g34', name: 'Glock 34 Gen5 MOS', manufacturer: 'Glock', model: '34 Gen5 MOS', caliber: '9mm', dateAcquired: '2025-01-05', notes: 'Backup / practice CO gun.' },
   { id: 'fa-shadow2', name: 'CZ Shadow 2', manufacturer: 'CZ', model: 'Shadow 2', caliber: '9mm', dateAcquired: '2024-11-01', notes: 'Steel Challenge centerfire + Production fun.' },
   { id: 'fa-victory', name: 'S&W Victory', manufacturer: 'Smith & Wesson', model: 'SW22 Victory', caliber: '.22 LR', dateAcquired: '2025-02-10', notes: 'Steel Challenge rimfire (RFPO).' },
-  { id: 'fa-g19', name: 'Glock 19 Gen5', manufacturer: 'Glock', model: '19 Gen5', caliber: '9mm', dateAcquired: '2024-10-01', notes: 'Carry / general practice.' },
+  { id: 'fa-g19', name: 'Glock 19 Gen5', manufacturer: 'Glock', model: '19 Gen5', caliber: '9mm', dateAcquired: '2024-10-01', notes: 'General practice.' },
 ];
 for (const g of guns) {
   stores.firearms.push({
@@ -149,21 +154,30 @@ for (const g of guns) {
     photoIds: [], referenceId: null, notes: g.notes, status: 'active',
   });
 }
-const centerfire = ['fa-dr920', 'fa-staccato', 'fa-g34', 'fa-shadow2', 'fa-g19'];
 
 // ===================== OPTICS =====================
+// Battery history (session 164): each optic carries the installs and swaps a
+// careful owner would have logged, so that after the load-time date shift the
+// four read as a believable mix: most fine, at most one coming due. All dates
+// are fixed days before the newest session (2026-06-21), because the shift moves
+// everything by the same whole number of weeks. The yearly swap dates below are
+// what the reminders in the reminders block are anchored to.
 const optics = [
-  { id: 'op-507c', firearmId: 'fa-dr920', make: 'Holosun', model: '507C X2', dot: '2 MOA dot / 32 ring', install: '2024-12-21' },
-  { id: 'op-sro', firearmId: 'fa-staccato', make: 'Trijicon', model: 'SRO', dot: '2.5 MOA', install: '2025-05-18' },
-  { id: 'op-507comp', firearmId: 'fa-g34', make: 'Holosun', model: '507Comp', dot: '2 MOA / CRS', install: '2025-01-06' },
-  { id: 'op-rmr', firearmId: 'fa-victory', make: 'Trijicon', model: 'RMR Type 2', dot: '3.25 MOA', install: '2025-02-11' },
+  { id: 'op-507c', firearmId: 'fa-dr920', make: 'Holosun', model: '507C X2', dot: '2 MOA dot / 32 ring', install: '2024-12-21',
+    batteries: [{ date: '2024-12-21', notes: 'New battery at install' }, { date: '2025-10-12', notes: 'Fresh battery before the next match' }] },
+  { id: 'op-sro', firearmId: 'fa-staccato', make: 'Trijicon', model: 'SRO', dot: '2.5 MOA', install: '2025-05-18',
+    batteries: [{ date: '2025-05-18', notes: 'New battery at install' }, { date: '2025-07-18', notes: 'Swapped early to set my yearly date' }] },
+  { id: 'op-507comp', firearmId: 'fa-g34', make: 'Holosun', model: '507Comp', dot: '2 MOA / CRS', install: '2025-01-06',
+    batteries: [{ date: '2025-01-06', notes: 'New battery at install' }, { date: '2026-01-10', notes: 'Dot looked dim in dry fire' }] },
+  { id: 'op-rmr', firearmId: 'fa-victory', make: 'Trijicon', model: 'RMR Type 2', dot: '3.25 MOA', install: '2025-02-11',
+    batteries: [{ date: '2025-02-11', notes: 'New battery at install' }, { date: '2025-12-06', notes: 'Routine swap' }] },
 ];
 for (const o of optics) {
   stores.optics.push({
     id: o.id, ...stamp(o.install), firearmId: o.firearmId, make: o.make, model: o.model,
     installDate: o.install, dotSize: o.dot, zeroDist: '15 yards', mountHeight: 'Direct milled / plate',
     torqueSpec: '15 in-lb', settingsSnapshot: 'Brightness 8, dot only',
-    batteryLog: [{ date: o.install, notes: 'New battery at install' }], notes: '',
+    batteryLog: o.batteries, notes: '',
   });
 }
 
@@ -217,8 +231,12 @@ for (const d of STOCK_DRILLS) {
     requiresHolster: d.holster, tags: [],
   });
 }
-const liveDrills = STOCK_DRILLS.filter((d) => d.fire !== 'dry').map((d) => d.name);
-const dryDrills = STOCK_DRILLS.filter((d) => d.fire !== 'live').map((d) => d.name);
+// The random pools stay at the ORIGINAL 14 (STOCK_DRILLS_V1). The eight Steel
+// Challenge stage drills are in the library (the store holds all 22) but have no
+// DRILL_MODEL entry, and widening the pool would reshuffle every draw on the
+// main stream. Their runs are added later on their own seeded stream.
+const liveDrills = STOCK_DRILLS_V1.filter((d) => d.fire !== 'dry').map((d) => d.name);
+const dryDrills = STOCK_DRILLS_V1.filter((d) => d.fire !== 'live').map((d) => d.name);
 // (distances list removed July 12 2026 — drills now carry canonical distances from DRILL_MODEL)
 
 // ===================== SESSIONS (≈110 over ~18 months) =====================
@@ -333,7 +351,7 @@ for (let w = 0; w < weeks; w++) {
       targetMediaIds: [], malfunctions: [],
       selfRating: { focus: Math.min(9, 6 + ratingCreep), fundamentals: Math.min(9, 6 + ratingCreep), satisfaction: Math.min(9, 7 + ratingCreep) },
       rangeFee: null, planned: false,
-      instructor: pick(['Ben Stoeger', 'Joel Park', 'Hwansik Kim', 'local GM']), checklist: null,
+      instructor: pick(['Coach Reed', 'Coach Alvarez', 'Coach Nakamura', 'local GM']), checklist: null,
     });
   }
 }
@@ -414,11 +432,23 @@ function steelStrings(fast: number, count: 4 | 5): { strings: (number | null)[];
   }
   return { strings, misses, stops };
 }
+// A match's name has to fit its gun and division: "Rimfire Steel Blast" cannot be
+// a centerfire Carry Optics match. The main stream still makes its original draw
+// (so nothing downstream moves); only a misfit name is replaced, from a separate
+// seeded stream, so the fix is deterministic and disturbs nothing else.
+const rSteelName = rng(2026121602);
+function steelMatchName(drawn: string, gunId: string): string {
+  if (gunId !== 'fa-victory' && /rimfire/i.test(drawn)) {
+    const fits = ['Steel Challenge Club Match', 'SCSA Monthly Steel'];
+    return fits[Math.floor(rSteelName() * fits.length)];
+  }
+  return drawn;
+}
 const steelSpecs = [
   { d: '2025-04-19', gun: 'fa-victory', div: 'Rimfire Pistol Optics', fast: 2.4 },
-  { d: '2025-07-12', gun: 'fa-shadow2', div: 'Carry Optics', fast: 3.0 },
+  { d: '2025-07-12', gun: 'fa-shadow2', div: 'Production', fast: 3.0 },
   { d: '2025-10-18', gun: 'fa-victory', div: 'Rimfire Pistol Optics', fast: 2.2 },
-  { d: '2026-01-24', gun: 'fa-shadow2', div: 'Carry Optics', fast: 2.9 },
+  { d: '2026-01-24', gun: 'fa-shadow2', div: 'Production', fast: 2.9 },
   { d: '2026-05-16', gun: 'fa-victory', div: 'Rimfire Pistol Optics', fast: 2.0 },
 ];
 for (const sp of steelSpecs) {
@@ -433,7 +463,7 @@ for (const sp of steelSpecs) {
     return { number: i + 1, points: null, time: null, percent: null, notes: '', steelStage: sn, strings: g.strings, stringMisses: g.misses, stringStopMissed: g.stops };
   });
   stores.matches.push({
-    id: `mt-${mtN}`, ...stamp(sp.d), date: sp.d, name: pick(['Steel Challenge Club Match', 'SCSA Monthly Steel', 'Rimfire Steel Blast']),
+    id: `mt-${mtN}`, ...stamp(sp.d), date: sp.d, name: steelMatchName(pick(['Steel Challenge Club Match', 'SCSA Monthly Steel', 'Rimfire Steel Blast']), sp.gun),
     matchType: 'Steel Challenge', division: sp.div, powerFactor: 'Minor', scoringType: 'steel',
     firearmId: sp.gun, totalRounds: nStages * randint(25, 40),
     overallPlace: randint(3, 30), overallOf: randint(30, 70), divisionPlace: randint(1, 10), divisionOf: randint(6, 20),
@@ -562,7 +592,7 @@ let dryRepTotal = 0;
 for (const s of stores.sessions) if (isDry(s) && !isPlanned(s)) dryRepTotal += gunRounds(s);
 const dryTarget = liveRoundTotal * 3;
 const dryGunPool = ['fa-dr920', 'fa-g34', 'fa-staccato'];
-const dryDrillPool = STOCK_DRILLS.filter((d) => d.fire !== 'live').map((d) => d.name);
+const dryDrillPool = STOCK_DRILLS_V1.filter((d) => d.fire !== 'live').map((d) => d.name);
 const dryNotes = ['Par times tightening.', 'Reload reps before bed.', 'Draw + first shot, 20 min.',
   'Transitions on the wall dots.', '10 min after work.', 'Wide array, eye lead.'];
 let dryGuard = 0;
@@ -664,26 +694,81 @@ addPurchase('2025-02-10', 'Ammo Purchase', '5,000 rds CCI Standard Velocity .22'
 addPurchase('2025-01-15', 'Gear / Equipment', 'DAA Alpha-X holster + pouches', 'Double-Alpha', 289.0);
 addPurchase('2025-03-02', 'Gear / Equipment', 'Range bag + eyes/ears', 'Amazon', 164.5);
 addPurchase('2025-05-17', 'Gear / Equipment', 'Staccato XC magazines (x4)', 'Staccato', 320.0);
-addPurchase('2025-06-20', 'Training / Class', 'Ben Stoeger 2-day class', 'Stoeger Pro Shop', 400.0);
+addPurchase('2025-06-20', 'Training / Class', 'Practical pistol 2-day class', 'Ancient City Shooting Range', 400.0);
 addPurchase('2025-09-06', 'Training / Class', 'Local GM private lesson', 'Cypress Creek Range', 150.0);
 addPurchase('2025-08-15', 'Travel', 'Hotel — Area match', 'Marriott', 268.0);
 addPurchase('2026-03-20', 'Travel', 'Fuel + hotel — State match', '—', 340.0);
 addPurchase('2026-02-01', 'Gear / Equipment', 'Spare optic (507Comp)', 'Optics Planet', 349.99);
 
 // ===================== MAINTENANCE =====================
+// Session 164 rework. The old loop sent a random gun a random job every 30 days, so
+// the spring changes (typed 'spring_change', a value the app's schedule never
+// reads) landed on random guns and the main gun read "13,874 of 5,000 rounds on
+// this spring". Maintenance now FOLLOWS THE ROUND COUNTS: each gun's jobs fall at
+// the point in its own live-fire history where a careful owner would do them, and
+// the types are the app's own values ('recoil_spring', 'deep_clean', 'field_strip',
+// 'annual_inspection', 'mag_springs'). The old loop's 36 main-stream draws are
+// burned in place so everything generated after it (skill assessments) stays
+// byte-identical. Every date is on or before the newest session (2026-06-21).
 let maN = 0;
 const addMaint = (dateISO: string, firearmId: string, type: string, parts: string, notes: string) => {
   maN++;
   stores.maintenance.push({ id: `ma-${maN}`, ...stamp(dateISO), date: dateISO, firearmId, type, performedBy: 'Self', partsReplaced: parts, notes });
 };
-for (let i = 0; i < 18; i++) {
-  const dISO = iso(new Date(at('2025-02-01') + i * 30 * dayMs));
-  const g = pick(centerfire);
-  const type = pick(['field_strip', 'field_strip', 'deep_clean', 'spring_change']);
-  addMaint(dISO, g, type,
-    type === 'spring_change' ? 'Recoil spring' : '',
-    type === 'deep_clean' ? 'Full detail strip.' : type === 'spring_change' ? 'Scheduled spring swap.' : 'Clean & lube after practice.');
-}
+for (let i = 0; i < 18; i++) { void r(); void r(); } // burn the old gun pick + job pick
+type LiveRow = { date: string; type: string; planned?: boolean; guns: { firearmId: string; rounds: number }[] };
+const liveRowsFor = (gunId: string): { date: string; cum: number }[] => {
+  const rows = (stores.sessions as unknown as LiveRow[])
+    .filter((x) => x.type !== 'dry_fire' && !x.planned && x.guns.some((g) => g.firearmId === gunId))
+    .sort((p, q) => p.date.localeCompare(q.date));
+  let cum = 0;
+  return rows.map((x) => { cum += x.guns.filter((g) => g.firearmId === gunId).reduce((t, g) => t + g.rounds, 0); return { date: x.date, cum }; });
+};
+// First session day on which the gun's live-fire total reaches a target.
+const dateAtRounds = (gunId: string, target: number): string => {
+  const hit = liveRowsFor(gunId).find((row) => row.cum >= target);
+  if (!hit) throw new Error(`gun ${gunId} never reaches ${target} live rounds`);
+  return hit.date;
+};
+const lastLiveDate = (gunId: string): string => {
+  const rows = liveRowsFor(gunId);
+  return rows[rows.length - 1].date;
+};
+// Main gun (Shadow Systems DR920): springs about every 5,000 rounds, deep cleans
+// a little more often; the latest deep clean is a few hundred rounds late, so
+// Home's Needs Attention shows one honest "due" and not a story of neglect.
+addMaint(dateAtRounds('fa-dr920', 600), 'fa-dr920', 'field_strip', '', 'Clean & lube after practice.');
+addMaint(dateAtRounds('fa-dr920', 2400), 'fa-dr920', 'field_strip', '', 'Clean & lube after practice.');
+addMaint(dateAtRounds('fa-dr920', 4500), 'fa-dr920', 'deep_clean', '', 'Full detail strip.');
+addMaint(dateAtRounds('fa-dr920', 5100), 'fa-dr920', 'recoil_spring', 'Recoil spring', 'Scheduled spring swap.');
+addMaint(dateAtRounds('fa-dr920', 6800), 'fa-dr920', 'field_strip', '', 'Clean & lube after practice.');
+addMaint(dateAtRounds('fa-dr920', 8600), 'fa-dr920', 'deep_clean', '', 'Full detail strip.');
+addMaint('2026-01-12', 'fa-dr920', 'annual_inspection', '', 'Yearly look-over: screws, slide fit, optic mount.');
+addMaint(dateAtRounds('fa-dr920', 10300), 'fa-dr920', 'recoil_spring', 'Recoil spring', 'Scheduled spring swap.');
+addMaint(dateAtRounds('fa-dr920', 12000), 'fa-dr920', 'deep_clean', '', 'Full detail strip.');
+addMaint(lastLiveDate('fa-dr920'), 'fa-dr920', 'field_strip', '', 'Clean & lube after practice.');
+// Glock 34: light use, so one spring and one deep clean in 18 months.
+addMaint(dateAtRounds('fa-g34', 700), 'fa-g34', 'field_strip', '', 'Clean & lube after practice.');
+addMaint('2025-09-14', 'fa-g34', 'recoil_spring', 'Recoil spring', 'Scheduled spring swap.');
+addMaint('2025-06-24', 'fa-g34', 'mag_springs', 'Magazine springs (x3)', 'Swapped all three magazine springs, same date each year.');
+addMaint('2026-04-11', 'fa-g34', 'deep_clean', '', 'Full detail strip.');
+addMaint(lastLiveDate('fa-g34'), 'fa-g34', 'field_strip', '', 'Clean & lube after practice.');
+// CZ Shadow 2
+addMaint('2025-06-01', 'fa-shadow2', 'deep_clean', '', 'Full detail strip.');
+addMaint(dateAtRounds('fa-shadow2', 1800), 'fa-shadow2', 'field_strip', '', 'Clean & lube after practice.');
+addMaint('2025-10-25', 'fa-shadow2', 'recoil_spring', 'Recoil spring', 'Scheduled spring swap.');
+addMaint(lastLiveDate('fa-shadow2'), 'fa-shadow2', 'field_strip', '', 'Clean & lube after practice.');
+// Glock 19
+addMaint(dateAtRounds('fa-g19', 900), 'fa-g19', 'field_strip', '', 'Clean & lube after practice.');
+addMaint('2025-11-22', 'fa-g19', 'deep_clean', '', 'Full detail strip.');
+addMaint(lastLiveDate('fa-g19'), 'fa-g19', 'field_strip', '', 'Clean & lube after practice.');
+// Staccato XC and S&W Victory (matches only, no practice sessions logged on them)
+addMaint('2025-08-17', 'fa-staccato', 'field_strip', '', 'Clean & lube after the match.');
+addMaint('2025-07-13', 'fa-staccato', 'annual_inspection', '', 'First look-over.');
+addMaint('2025-07-13', 'fa-staccato', 'deep_clean', '', 'Full detail strip.');
+addMaint('2025-05-10', 'fa-victory', 'annual_inspection', '', 'First yearly look-over, rimfire gun.');
+addMaint('2026-05-09', 'fa-victory', 'annual_inspection', '', 'Yearly look-over.');
+addMaint('2025-11-08', 'fa-victory', 'deep_clean', '', 'Rimfire guns foul fast; full strip.');
 
 // ===================== PARTS =====================
 const partSpecs = [
@@ -868,6 +953,402 @@ if (newestMf && !newestMf.magazineId) {
   if (pool && pool.length > 0) newestMf.magazineId = pool[0];
 }
 
+// ===================== SESSION 164: EXPAND (decision 122) =====================
+// Everything below lights up an area of the app the sample did not show. Two rules
+// keep it safe. (1) Every random choice comes from a NEW seeded stream (one per
+// concern), so nothing on the main stream moves and tests/demoStory.test.ts keeps
+// passing untouched. (2) Every date is a fixed offset from the newest real session,
+// because the load-time shift (src/lib/demoShift.ts) moves the whole file by one
+// whole number of weeks, which lands "today" 7 to 13 days after that session.
+// A reminder due 3 days after it is therefore overdue after the shift, one due 22 to
+// 34 days after it is "coming up", and one due 100 or more days after it is later.
+const newestRealDate: string = [
+  ...(stores.sessions as { date: string; planned?: boolean }[]).filter((x) => !x.planned).map((x) => x.date),
+  ...(stores.matches as { date: string }[]).map((x) => x.date),
+].sort().pop() as string;
+const NEWEST = newestRealDate; // 2026-06-21 at the time of writing
+const plus = (isoDate: string, n: number): string => iso(new Date(at(isoDate) + n * dayMs));
+const boxMuller = (rg: () => number): number => {
+  let u = 0;
+  while (u === 0) u = rg();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rg());
+};
+type SessRec = {
+  id: string; date: string; type: string; planned: boolean; location: string; deletedAt?: number | null;
+  guns: { firearmId: string; rounds: number; magIds?: string[]; magConditions?: { magId: string; tag: string }[] }[];
+  drills: { name: string; distance: string; time: number | null; score: number | null; maxScore: number | null; notes: string }[];
+};
+type MatchRec = { id: string; date: string; name: string; firearmId: string; totalRounds: number | null; scoringType?: string;
+  magIds?: string[]; magConditions?: { magId: string; tag: string }[] };
+type MagRec = { id: string; label: string; firearmIds: string[]; totalRounds: number; make?: string; lastCleanedAt?: string;
+  partHistory?: Rec[]; partIntervals?: Record<string, number> };
+const sessionList = stores.sessions as unknown as SessRec[];
+const matchList = stores.matches as unknown as MatchRec[];
+const magList = stores.magazines as unknown as MagRec[];
+const liveOnly = (): SessRec[] => sessionList.filter((x) => x.type !== 'dry_fire' && !x.planned && !x.deletedAt)
+  .sort((a, b) => a.date.localeCompare(b.date));
+
+// ---------------- B5: guns, care guides, prices, gear tied to a gun ----------------
+// Every gun is costed by one Firearm-category purchase linked by firearmId, and no gun carries
+// pricePaid (costing.ts adds both, so a gun with both would be counted twice). Each purchase is dated
+// on the gun's own acquisition day, which is before its first session or match.
+const gunReference: Record<string, string> = {
+  'fa-dr920': 'refx-dr920', 'fa-staccato': 'ref-staccato', 'fa-g34': 'ref-glock',
+  'fa-shadow2': 'ref-cz', 'fa-victory': 'ref-sw22-victory', 'fa-g19': 'ref-glock',
+};
+for (const g of stores.firearms as { id: string; referenceId: string | null }[]) g.referenceId = gunReference[g.id];
+const gunPurchase: { gun: string; item: string; cost: number }[] = [
+  { gun: 'fa-g19', item: 'Glock 19 Gen5', cost: 599 },
+  { gun: 'fa-shadow2', item: 'CZ Shadow 2', cost: 1449 },
+  { gun: 'fa-dr920', item: 'Shadow Systems DR920', cost: 1149 },
+  { gun: 'fa-g34', item: 'Glock 34 Gen5 MOS', cost: 749 },
+  { gun: 'fa-staccato', item: 'Staccato XC', cost: 2899 },
+  { gun: 'fa-victory', item: 'S&W Victory', cost: 429 },
+];
+for (const gp of gunPurchase) {
+  const gun = (stores.firearms as { id: string; dateAcquired: string }[]).find((x) => x.id === gp.gun)!;
+  const used = [
+    ...(stores.sessions as { date: string; planned?: boolean; guns: { firearmId: string }[] }[]).filter((x) => !x.planned && x.guns.some((q) => q.firearmId === gp.gun)).map((x) => x.date),
+    ...(stores.matches as { date: string; firearmId: string }[]).filter((x) => x.firearmId === gp.gun).map((x) => x.date),
+  ].sort();
+  if (used.length && gun.dateAcquired >= used[0]) throw new Error(`${gp.gun}: bought on ${gun.dateAcquired}, first used ${used[0]}`);
+  addPurchase(gun.dateAcquired, 'Firearm', gp.item, 'Local gun shop', gp.cost, { firearmId: gp.gun });
+}
+const linkGear: Record<string, string> = {
+  'DAA Alpha-X holster + pouches': 'fa-dr920',
+  'Staccato XC magazines (x4)': 'fa-staccato',
+  'Spare optic (507Comp)': 'fa-g34',
+};
+for (const p of stores.purchases as { item: string; firearmId?: string | null }[]) {
+  if (p.item in linkGear) p.firearmId = linkGear[p.item];
+}
+const opticPrice: Record<string, number> = { 'op-507c': 329, 'op-sro': 589, 'op-507comp': 429, 'op-rmr': 549 };
+for (const o of stores.optics as { id: string; pricePaid?: number | null }[]) o.pricePaid = opticPrice[o.id];
+// The spare optic bought on 2026-02-01 (an existing Gear purchase) as its own record, not mounted on any gun.
+stores.optics.push({
+  id: 'op-spare', ...stamp('2026-02-01'), firearmId: '', make: 'Holosun', model: '507Comp',
+  installDate: '', dotSize: '2 MOA / CRS', zeroDist: '', mountHeight: '', torqueSpec: '', settingsSnapshot: '',
+  batteryLog: [{ date: '2026-02-01', notes: 'Fresh battery from the box' }], notes: 'Spare, not mounted.', pricePaid: 349.99,
+});
+
+// ---------------- B4: magazines on matches, condition tags, malfunctions on matches ----------------
+const rMt = rng(2026121603);
+const magPoolFor = (gunId: string): string[] => magList.filter((m) => m.firearmIds.includes(gunId)).map((m) => m.id);
+for (const m of matchList) {
+  const pool = magPoolFor(m.firearmId);
+  const take = rMt() < 0.36; // about a third of matches
+  const count = 2 + Math.floor(rMt() * 2); // 2 or 3 magazines
+  const start = Math.floor(rMt() * Math.max(1, pool.length));
+  if (!take || pool.length < 2) continue;
+  m.magIds = Array.from({ length: Math.min(count, pool.length) }, (_, i) => pool[(start + i) % pool.length]);
+}
+// One match carries a condition tag, on a DR920 magazine that was cleaned afterwards.
+const taggedMatch = matchList.filter((m) => m.magIds && m.firearmId === 'fa-dr920' && m.date > '2025-09-01' && m.scoringType !== 'idpa')[0];
+if (!taggedMatch || !taggedMatch.magIds) throw new Error('no DR920 match carries magazines to tag');
+taggedMatch.magConditions = [{ magId: taggedMatch.magIds[0], tag: 'rain' }];
+// A malfunction can belong to a match instead of a session. Two existing ones are moved onto a
+// match shot with the same gun, dated that match's day. Their magazine stays unset, which the
+// story test needs (every magazine-tagged malfunction must name a session).
+const movedMalfs: Record<string, string> = { 'mf-54': 'mt-8', 'mf-20': 'mt-28' };
+const rMf = rng(2026121606);
+for (const mf of stores.malfunctions as { id: string; matchId?: string | null; sessionId: string | null; date: string; firearmId: string; roundCount: number | null; magazineId: string | null }[]) {
+  const matchId = movedMalfs[mf.id];
+  if (!matchId) continue;
+  const mt = matchList.find((x) => x.id === matchId);
+  if (!mt || mt.firearmId !== mf.firearmId) throw new Error(`${mf.id} cannot move onto ${matchId}: gun differs`);
+  mf.matchId = matchId; mf.sessionId = null; mf.date = mt.date; mf.magazineId = null;
+  Object.assign(mf, stamp(mt.date));
+  mf.roundCount = Math.max(10, Math.floor((mt.totalRounds ?? 80) * (0.3 + rMf() * 0.4)));
+}
+// Condition tags on four recent live sessions (each tag names a magazine that session's own gun ran).
+// DR9-2 was tagged twice and never cleaned, so Home shows one "needs cleaning" row with "+1 more";
+// the other two were cleaned afterwards, so they show only as history.
+const liveNewestFirst = [...liveOnly()].reverse();
+const tagOn = (magId: string, tag: string, skip = 0): SessRec => {
+  const hits = liveNewestFirst.filter((x) => x.guns.some((g) => g.magIds?.includes(magId)));
+  const se = hits[skip];
+  if (!se) throw new Error(`no live session carries ${magId}`);
+  const gun = se.guns.find((g) => g.magIds?.includes(magId))!;
+  gun.magConditions = [...(gun.magConditions ?? []), { magId, tag }];
+  return se;
+};
+tagOn('mg-2', 'sand', 0);
+tagOn('mg-2', 'dust', 2);
+const mudSession = tagOn('mg-3', 'mud', 3);
+const droppedSession = tagOn('mg-9', 'dropped', 0);
+const magById = (id: string): MagRec => magList.find((m) => m.id === id)!;
+magById('mg-3').lastCleanedAt = plus(mudSession.date, 3);
+magById('mg-9').lastCleanedAt = plus(droppedSession.date, 2);
+magById(taggedMatch.magIds[0]).lastCleanedAt = plus(taggedMatch.date, 6);
+magById('mg-5').lastCleanedAt = '2026-04-20';
+magById('mg-12').lastCleanedAt = '2026-03-28';
+
+// ---------------- B3: magazine make, parts history, intervals ----------------
+const makeByGun: Record<string, string> = {
+  'fa-dr920': 'Shadow Systems', 'fa-staccato': 'Staccato', 'fa-g34': 'Glock', 'fa-shadow2': 'CZ', 'fa-victory': 'Smith & Wesson', 'fa-g19': 'Glock',
+};
+for (const m of magList) m.make = makeByGun[m.firearmIds[0]];
+const magIntervals = { spring: 10000, follower: 15000, basepad: 20000 };
+// Believable starting counts: a gun's magazines together have fired about what the gun has (never more
+// than the gun itself). The old random starting counts (2,000 to 9,000 each, drawn on the main stream and
+// still drawn there) put every magazine above its gun. Each magazine keeps its old count as a relative
+// weight, so they still differ from each other.
+{
+  const gunLifetime = (gunId: string): number =>
+    sessionList.filter((x) => !x.deletedAt && !x.planned && x.type !== 'dry_fire').reduce((t, x) => t + x.guns.filter((g) => g.firearmId === gunId).reduce((a, g) => a + g.rounds, 0), 0)
+    + matchList.filter((x) => x.firearmId === gunId).reduce((t, x) => t + (x.totalRounds ?? 0), 0);
+  const gunIds = [...new Set(magList.map((m) => m.firearmIds[0]))];
+  for (const gid of gunIds) {
+    const mine = magList.filter((m) => m.firearmIds[0] === gid);
+    const weight = mine.reduce((t, m) => t + m.totalRounds, 0);
+    const G = gunLifetime(gid);
+    const targets = mine.map((m) => ({ m, target: (G * m.totalRounds) / weight }));
+    for (const { m, target } of targets) {
+      const attributed = attributedRounds(m.id, sessionList.filter((x) => !x.deletedAt) as never, matchList as never, null);
+      m.totalRounds = Math.max(0, Math.round((target - attributed) / 10) * 10);
+    }
+  }
+}
+magById('mg-1').partIntervals = { spring: 2500 };
+magById('mg-4').partIntervals = { follower: 10000 };
+// Rounds the log attributes to a magazine after a date (the same function the app uses).
+const liveForMags = (): SessRec[] => sessionList.filter((x) => !x.deletedAt);
+const roundsAfter = (magId: string, date: string): number =>
+  attributedRounds(magId, liveForMags() as never, matchList as never, null) - attributedRounds(magId, liveForMags() as never, matchList as never, date);
+// The earliest day on which a part with this many rounds since replacement still stands.
+const dateForSince = (magId: string, since: number): string => {
+  const days = [...new Set([...liveOnly().map((x) => x.date), ...matchList.map((x) => x.date)])].sort();
+  const hit = days.find((d) => roundsAfter(magId, d) <= since);
+  if (!hit) throw new Error(`${magId} never has ${since} or fewer rounds since a date`);
+  return hit;
+};
+let mpN = 0;
+const partRow = (date: string, part: string, extra: Rec): Rec => {
+  mpN++;
+  return { id: `mp-${mpN}`, ...stamp(date), part, otherName: '', date, countSource: 'log', brand: '', spec: '', reason: 'scheduled', cost: null, notes: '', ...extra };
+};
+const addParts = (magId: string, rows: Rec[]) => { magById(magId).partHistory = [...(magById(magId).partHistory ?? []), ...rows]; };
+// DR9-1: spring past its own 2,500-round interval (Recommended); follower well inside its interval.
+addParts('mg-1', [
+  partRow(dateForSince('mg-1', 2700), 'spring', { brand: 'Wolff', spec: 'Extra power', cost: 11.5, notes: 'Match magazine, swapped on a schedule.' }),
+  partRow(dateForSince('mg-1', 1200), 'follower', { reason: 'upgrade', cost: 9, notes: 'Tried a new follower.' }),
+]);
+// DR9-2: spring replaced after a run of malfunctions, then a new base pad.
+addParts('mg-2', [
+  partRow('2026-02-02', 'spring', { reason: 'misbehaving', brand: 'Wolff', cost: 11.5, notes: 'Replaced after a run of malfunctions.' }),
+  partRow('2026-02-02', 'basepad', { reason: 'upgrade', cost: 14, notes: 'Taller base pad.' }),
+]);
+// DR9-3: follower by log count; spring entered by hand (the old count was on paper).
+// The typed count is what the magazine had run on that day (its starting count plus the logged rounds to
+// that date, rounded to the nearest ten), so it agrees with the log instead of contradicting it.
+const typedOn = (magId: string, date: string): number =>
+  Math.round((magById(magId).totalRounds + attributedRounds(magId, liveForMags() as never, matchList as never, date)) / 10) * 10;
+addParts('mg-3', [
+  partRow(dateForSince('mg-3', 3600), 'follower', { cost: 9 }),
+  partRow('2025-04-12', 'spring', { countSource: 'typed', typedCount: typedOn('mg-3', '2025-04-12'), cost: 11.5, notes: 'Count from my paper log.' }),
+]);
+// DR9-4 and STA-1: one entry each; STA-1's count is not known.
+addParts('mg-4', [partRow(dateForSince('mg-4', 900), 'spring', { reason: 'scheduled', cost: 11.5 })]);
+addParts('mg-5', [partRow('2025-09-27', 'spring', { countSource: 'unknown', brand: 'Staccato', cost: 12, notes: 'Count not known.' })]);
+// The Glock 34's three magazines had their springs swapped together on the day the maintenance log says so.
+const g34SpringDay = (stores.maintenance as { firearmId: string; type: string; date: string }[]).find((m) => m.firearmId === 'fa-g34' && m.type === 'mag_springs')!.date;
+for (const id of ['mg-9', 'mg-10', 'mg-11']) addParts(id, [partRow(g34SpringDay, 'spring', { cost: 11.5 })]);
+addParts('mg-9', [partRow(plus(droppedSession.date, 1), 'follower', { reason: 'misbehaving', cost: 9, notes: 'Cracked follower after the drop.' })]);
+
+// ---------------- B1: reminders ----------------
+// Anchored to the newest real session (NEWEST). After the shift "today" is NEWEST + 7..13 days.
+// Exactly one is due (Magazine springs, due NEWEST+3), three are coming up (due NEWEST+22,
+// +27 and +34), the rest are later, and one finished one-off sits in Done.
+const dr920Live = liveOnly().filter((x) => x.guns.some((g) => g.firearmId === 'fa-dr920'));
+const lastSpringDay = (stores.maintenance as { firearmId: string; type: string; date: string }[])
+  .filter((m) => m.firearmId === 'fa-dr920' && m.type === 'recoil_spring').map((m) => m.date).sort().pop() as string;
+const dr920RoundsAsOf = (d: string): number =>
+  dr920Live.filter((x) => x.date <= d).reduce((t, x) => t + x.guns.filter((g) => g.firearmId === 'fa-dr920').reduce((a, g) => a + g.rounds, 0), 0)
+  + matchList.filter((x) => x.firearmId === 'fa-dr920' && x.date <= d).reduce((t, x) => t + (x.totalRounds ?? 0), 0);
+// The gun's own maintenance line counts only session rounds since the swap, while a rounds reminder counts
+// the gun's lifetime (matches too). The baseline is set so the two read the same number.
+const dr920SpringBaseline = dr920RoundsAsOf('9999-12-31')
+  - dr920Live.filter((x) => x.date > lastSpringDay).reduce((t, x) => t + x.guns.filter((g) => g.firearmId === 'fa-dr920').reduce((a, g) => a + g.rounds, 0), 0);
+let rmN = 0;
+const addReminder = (date: string, r: Rec) => {
+  rmN++;
+  stores.reminders.push({ id: `rm-${rmN}`, ...stamp(date), notes: '', source: 'template', enabled: true, repeat: 'none', repeatMonths: null, dueDate: null,
+    lastDoneDate: null, firearmId: null, ...r });
+};
+addReminder('2025-10-12', { title: 'Optic battery: 507C X2', templateKey: 'optic-battery', trigger: 'date', repeat: 'yearly', dueDate: '2026-10-12',
+  lastDoneDate: '2025-10-12', firearmId: 'fa-dr920', opticId: 'op-507c', notes: 'Same date every year.' });
+addReminder('2025-07-18', { title: 'Optic battery: SRO', templateKey: 'optic-battery', trigger: 'date', repeat: 'yearly', dueDate: plus(NEWEST, 27),
+  lastDoneDate: '2025-07-18', firearmId: 'fa-staccato', opticId: 'op-sro', notes: 'Same date every year.' });
+addReminder(lastSpringDay, { title: 'Recoil spring', templateKey: 'recoil-spring', trigger: 'rounds', everyRounds: 5000,
+  baselineRounds: dr920SpringBaseline, lastDoneDate: lastSpringDay, firearmId: 'fa-dr920', notes: 'Counted from the last spring change.' });
+addReminder('2025-07-25', { title: 'USPSA membership renewal', templateKey: 'uspsa-membership', trigger: 'date', repeat: 'yearly', dueDate: plus(NEWEST, 34),
+  lastDoneDate: '2025-07-25', notes: 'Renews once a year.' });
+addReminder('2025-07-13', { title: 'Annual deep clean & inspection', templateKey: 'deep-clean', trigger: 'date', repeat: 'yearly', dueDate: plus(NEWEST, 22),
+  lastDoneDate: '2025-07-13', firearmId: 'fa-staccato', notes: 'Done with the yearly look-over.' });
+addReminder('2025-06-24', { title: 'Magazine springs', templateKey: 'mag-springs', trigger: 'date', repeat: 'yearly', dueDate: plus(NEWEST, 3),
+  lastDoneDate: '2025-06-24', firearmId: 'fa-g34', notes: 'Swap the springs on the Glock 34 magazines.' });
+addReminder('2025-08-09', { title: 'Chrono / power-factor check', templateKey: 'chrono-check', trigger: 'date', repeat: 'none', dueDate: '2025-08-15',
+  lastDoneDate: '2025-08-14', enabled: false, notes: 'Done two days before the championship.' });
+addReminder('2026-01-05', { title: 'Range membership renewal', templateKey: 'range-membership', trigger: 'date', repeat: 'yearly', dueDate: plus(NEWEST, 198),
+  lastDoneDate: '2026-01-05' });
+
+// ---------------- B2: timed skills ----------------
+// One set per skill per session, on live sessions in the last 12 months, trending like the
+// drills: fast early gains that flatten, cold sets a little slower than warm ones, no
+// sample under a believable floor for this shooter (draw 1.12 s, reload 1.25 s, split 0.19 s,
+// transition 0.36 s, par drill 2.50 s).
+const rSk = rng(2026121604);
+// Each skill follows the same arc as the drills: quick early gains that flatten, and the last sets are never
+// slower than the first. The curve runs over the 330-day window (not the whole log), so the gain is visible
+// inside it. Draw sets are only logged on the DR920 (the main gun), so the draw best belongs to it. Typical
+// draw stays at or above 1.40 s, which keeps the open goal "Draw to first A under 1.4s" honestly open.
+const SKILL_MODEL: Record<string, { start: number; end: number; sd: number; edge: [number, number]; floor: number }> = {
+  draw: { start: 1.86, end: 1.43, sd: 0.04, edge: [0.08, 0.16], floor: 1.12 },
+  reload: { start: 2.1, end: 1.55, sd: 0.05, edge: [0.07, 0.14], floor: 1.25 },
+  split: { start: 0.32, end: 0.245, sd: 0.012, edge: [0.025, 0.05], floor: 0.19 },
+  transition: { start: 0.58, end: 0.45, sd: 0.02, edge: [0.04, 0.07], floor: 0.36 },
+  par: { start: 3.4, end: 2.85, sd: 0.06, edge: [0.08, 0.16], floor: 2.5 },
+};
+const SKILL_ORDER_DEMO = ['draw', 'reload', 'split', 'transition', 'par'] as const;
+const skillWindowStart = plus(NEWEST, -330);
+const skillSessions = liveOnly().filter((x) => x.date >= skillWindowStart && x.date <= NEWEST);
+let ssN = 0;
+skillSessions.forEach((se, idx) => {
+  const progress = (at(se.date) - at(skillWindowStart)) / (330 * dayMs);
+  const gun = se.guns[0].firearmId;
+  const nSets = 1 + (rSk() < 0.45 ? 1 : 0);
+  for (let k = 0; k < nSets; k++) {
+    let skill = SKILL_ORDER_DEMO[(idx + k * 2) % SKILL_ORDER_DEMO.length];
+    if (skill === 'draw' && gun !== 'fa-dr920') skill = 'reload';
+    const m = SKILL_MODEL[skill];
+    const cold = k === 0 && rSk() < 0.4; // a set shot first thing, before warming up
+    let typical = m.end + (m.start - m.end) * Math.exp(-progress * 3.2) + boxMuller(rSk) * m.sd;
+    if (cold) typical *= 1.04;
+    if (skill === 'draw') typical = Math.max(typical, 1.41);
+    let best = Math.max(m.floor, typical - (m.edge[0] + rSk() * (m.edge[1] - m.edge[0])));
+    // The open goal is "Draw to first A under 1.4s": the card plots the BEST rep too, so no single draw
+    // may beat 1.4 either, or the record would contradict the goal still being open.
+    // (Mirrored back above the line rather than clamped onto it: a clamp drew six identical 1.41s in a row.)
+    if (skill === 'draw' && best < 1.41) best = 1.41 + (1.41 - best) * 0.5;
+    typical = Math.max(typical, best + 0.01);
+    ssN++;
+    stores.skillSets.push({
+      id: `ss-${ssN}`, ...stamp(se.date), sessionId: se.id, date: se.date, skill, firearmId: gun, dryFire: false,
+      count: [5, 6, 8, 10][Math.floor(rSk() * 4)], bestSec: round(best, 2), typicalSec: round(typical, 2),
+      parSec: skill === 'par' ? (progress < 0.5 ? 3 : 2.75) : null, cold, repTimesSec: null, notes: '',
+    });
+  }
+});
+// The newest draw set is a warm one, so the typical draw Tempo offers is a warm figure.
+{
+  const draws = (stores.skillSets as { skill: string; date: string; cold: boolean; bestSec: number; typicalSec: number }[]).filter((x) => x.skill === 'draw');
+  const newestDraw = draws.sort((p, q) => p.date.localeCompare(q.date)).pop();
+  if (newestDraw && newestDraw.cold) {
+    newestDraw.cold = false;
+    newestDraw.typicalSec = Math.max(1.41, round(newestDraw.typicalSec / 1.04, 2));
+    newestDraw.bestSec = Math.min(newestDraw.bestSec, round(newestDraw.typicalSec - 0.05, 2));
+  }
+}
+
+// ---------------- B9 + B10: Steel Challenge stage drills, a Movement and a Custom drill, run notes ----------------
+const rSt = rng(2026121605);
+// The CZ Shadow 2 shoots iron sights, so its Steel division is Production (SCSA peak times).
+const steelPeakCO: Record<string, number> = {
+  'Steel Challenge: Five to Go': 13, 'Steel Challenge: Smoke & Hope': 10, 'Steel Challenge: Accelerator': 11.5, 'Steel Challenge: Showdown': 10,
+};
+const shadowLive = liveOnly().filter((x) => x.guns.some((g) => g.firearmId === 'fa-shadow2')).slice(-6);
+shadowLive.forEach((se, i) => {
+  const names = Object.keys(steelPeakCO);
+  const chosen = [names[i % 4], names[(i + 1) % 4]].slice(0, i % 3 === 0 ? 1 : 2);
+  for (const name of chosen) {
+    // A Carry Optics shooter's stage total (best four strings) is well above the division peak and creeps down.
+    const factor = 1.34 - 0.012 * i * 2 + boxMuller(rSt) * 0.02;
+    const t = Math.max(steelPeakCO[name] * 1.08, steelPeakCO[name] * factor);
+    se.drills.push({ name, distance: '', time: round(t, 2), score: null, maxScore: null, notes: '' });
+  }
+});
+stores.drills.push({
+  id: 'drx-demo-box-to-box', ...stamp('2025-06-10'), name: 'Box to Box Entry', gunCategories: ['Pistol'], fire: 'both',
+  briefDescription: 'Move between two boxes, shooting on arrival.',
+  fullDescription: 'Two boxes ten feet apart and three targets at ten yards. Two shots from the first box, move, two more from the second, then back. Time the whole run and keep every shot in the A zone.',
+  scoring: 'time', requiresHolster: false, tags: [], skill: 'movement',
+});
+stores.drills.push({
+  id: 'drx-demo-warm-up-ladder', ...stamp('2025-06-10'), name: 'Warm-Up Ladder', gunCategories: ['Pistol'], fire: 'live',
+  briefDescription: 'Five-shot groups at 5, 7 and 10 yards before the main work.',
+  fullDescription: 'Five slow shots at each of three distances; log the 7-yard group out of 25. A calm way to find the sights and the trigger before the timer comes out.',
+  scoring: 'score', requiresHolster: false, tags: [],
+});
+const dr920Recent = liveOnly().filter((x) => x.guns.some((g) => g.firearmId === 'fa-dr920')).slice(-5);
+[7.1, 6.7, 6.4].forEach((t, i) => dr920Recent[i + 1].drills.push({ name: 'Box to Box Entry', distance: '10 yd', time: t, score: null, maxScore: null,
+  notes: i === 0 ? 'First time through, slow on the second box.' : '' }));
+[22, 24, 24].forEach((sc, i) => dr920Recent[i + 2].drills.push({ name: 'Warm-Up Ladder', distance: '7 yd', time: null, score: sc, maxScore: 25, notes: '' }));
+// A handful of runs carry a one-line note. A note that names the sight fits the gun: a dot on the guns that
+// wear an optic, the front sight on the two that do not (Glock 19, CZ Shadow 2).
+const ironGuns = new Set(['fa-g19', 'fa-shadow2']);
+const runNotes: ((iron: boolean) => string)[] = [
+  (iron) => `${iron ? 'Front sight' : 'Dot'} stayed flat.`,
+  () => 'Pushed too hard on the last two.',
+  () => 'Clean, no misses.',
+  () => 'Grip was good today.',
+  (iron) => `Lost the ${iron ? 'front sight' : 'dot'} on the reload.`,
+  () => 'Slowed down and it paid off.',
+];
+{
+  let n = 0;
+  for (const se of [...liveOnly()].reverse()) {
+    if (n >= runNotes.length) break;
+    if (se.date < '2026-03-01' || se.drills.length === 0 || rSt() > 0.6) continue;
+    const run = se.drills.find((d) => d.time !== null && d.notes === '' && !/Steel Challenge|Box to Box/.test(d.name));
+    if (!run) continue;
+    run.notes = runNotes[n++](ironGuns.has(se.guns[0].firearmId));
+  }
+  if (n < 4) throw new Error('too few drill notes were placed');
+}
+
+// ---------------- B6 + B7: planned sessions and Recently Deleted ----------------
+// Planned sessions sit AFTER "today" once shifted (NEWEST+17 or more; today is at most NEWEST+13),
+// so they read as upcoming days on the Calendar. demoShift.ts ignores them when it picks its anchor.
+const gearEssentials = ['e1', 'e3', 'e4', 'e5', 'e6', 'e7'];
+const planned: { offset: number; type: string; gun: string; rounds: number; location: string; notes: string; packedUpTo: number; instructor?: string }[] = [
+  { offset: 17, type: 'practice', gun: 'fa-dr920', rounds: 250, location: 'Echo Valley', notes: 'Draws and reloads.', packedUpTo: 6 },
+  { offset: 20, type: 'practice', gun: 'fa-victory', rounds: 300, location: 'Cypress Creek Range', notes: 'Rimfire steel practice.', packedUpTo: 3 },
+  { offset: 27, type: 'class', gun: 'fa-dr920', rounds: 400, location: 'Ancient City Shooting Range', notes: 'Group class, bring extra magazines.', packedUpTo: 0, instructor: 'local GM' },
+];
+for (const p of planned) {
+  seN++;
+  const d = plus(NEWEST, p.offset);
+  const items: Record<string, { take: boolean; packed: boolean }> = { [`f_${p.gun}`]: { take: true, packed: p.packedUpTo >= 4 } };
+  gearEssentials.forEach((id, i) => { items[id] = { take: true, packed: i < p.packedUpTo }; });
+  stores.sessions.push({
+    id: `se-${String(seN).padStart(3, '0')}`, ...stamp(NEWEST), date: d, type: p.type, guns: [{ firearmId: p.gun, rounds: p.rounds }],
+    location: p.location, distances: '', notes: p.notes, ammoUsage: [], drills: [],
+    targetMediaIds: [], malfunctions: [], selfRating: null, rangeFee: null, planned: true, instructor: p.instructor ?? null,
+    checklist: { nightMode: false, tacticalMode: false, items },
+  });
+}
+// Two sessions deleted in the last few days (still inside the 30-day window after the shift). Each is a
+// genuine duplicate: the same date, gun, type and place as a session that is still in the log.
+const twinOf = (match: (x: SessRec) => boolean): SessRec => {
+  const hit = [...sessionList].filter((x) => !x.planned && !x.deletedAt && match(x)).sort((p, q) => q.date.localeCompare(p.date))[0];
+  if (!hit) throw new Error('no session to duplicate');
+  return hit;
+};
+const trashed: { twin: SessRec; notes: string; days: number }[] = [
+  { twin: twinOf((x) => x.type === 'practice' && x.guns.length === 1 && x.guns[0].firearmId === 'fa-dr920'), notes: 'Logged twice by mistake.', days: 1 },
+  { twin: twinOf((x) => x.type === 'dry_fire' && x.guns.length === 1 && x.guns[0].firearmId === 'fa-g34'), notes: 'Logged it twice.', days: 3 },
+];
+for (const t of trashed) {
+  seN++;
+  const w = t.twin;
+  stores.sessions.push({
+    id: `se-${String(seN).padStart(3, '0')}`, ...stamp(w.date), date: w.date, type: w.type, guns: [{ firearmId: w.guns[0].firearmId, rounds: w.guns[0].rounds }],
+    location: w.location, distances: '', notes: t.notes, ammoUsage: [], drills: [], targetMediaIds: [], malfunctions: [],
+    selfRating: { focus: 7, fundamentals: 7, satisfaction: 6 }, rangeFee: null, planned: false, instructor: null, checklist: null,
+    deletedAt: at(plus(NEWEST, t.days)),
+  });
+}
+
 // ===================== META (owner settings) =====================
 // goldenGoalId 'go-4' = "Reach USPSA A class": the demo ships with a North Star
 // already pinned, so the Home card and the pinned Goals row show in the sample
@@ -881,7 +1362,7 @@ if (newestMf && !newestMf.magazineId) {
 // sample's own settings (atomic with the data, no app-side race), and any
 // real log's settings simply don't carry it. tests/demoStory.test.ts asserts
 // it, so a regenerated demo can never silently lose the exit banner.
-stores.meta.push({ key: 'settings', value: { ownerName: 'Demo Shooter', theme: '', checklistCustomItems: { essentials: [], night: [], tactical: [] }, goldenGoalId: 'go-4', drillsSeeded: true, sampleLogLoaded: true } });
+stores.meta.push({ key: 'settings', value: { ownerName: 'Demo Shooter', theme: '', checklistCustomItems: { essentials: [], night: [], tactical: [] }, goldenGoalId: 'go-4', drillsSeeded: true, drillsSeededV2: true, magPartIntervals: magIntervals, sampleLogLoaded: true } });
 
 // ===================== BUILD =====================
 let newest = 0;
@@ -895,8 +1376,8 @@ for (const arr of Object.values(stores)) for (const rec of arr) {
 // screenshot) shows genuine media. Pre-downscaled to the app's own photo size
 // (PHOTO_MAX_EDGE 1600 / q80), ~1 MB total, attached to the newest live session.
 const targetDir = join(dirname(fileURLToPath(import.meta.url)), 'demo-assets', 'targets');
-const photoSession = (stores.sessions as { id: string; date: string; type: string; planned: boolean; targetMediaIds: string[] }[])
-  .filter((se) => se.type !== 'dry_fire' && !se.planned)
+const photoSession = (stores.sessions as { id: string; date: string; type: string; planned: boolean; deletedAt?: number | null; targetMediaIds: string[] }[])
+  .filter((se) => se.type !== 'dry_fire' && !se.planned && !se.deletedAt)
   .sort((a, b) => b.date.localeCompare(a.date))[0];
 const demoMedia: Media[] = ['t1.jpg', 't2.jpg', 't3.jpg', 't4.jpg'].map((f, i) => {
   const buf = readFileSync(join(targetDir, f));
@@ -907,14 +1388,46 @@ const demoMedia: Media[] = ['t1.jpg', 't2.jpg', 't3.jpg', 't4.jpg'].map((f, i) =
     ownerId: photoSession.id,
     kind: 'image' as const,
     name: `Target ${i + 1}`,
-    annotations: [],
+    annotations: [] as string[],
     mime: 'image/jpeg',
     data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer,
-  };
+  } as Media;
 });
 photoSession.targetMediaIds = demoMedia.map((m) => m.id);
+// Captions and drawn markup on two of the four target photos (marks are fractions of the image).
+demoMedia[0].annotations = ['Slow-fire groups to start the day.'];
+demoMedia[0].marks = [
+  { id: 'mk-1', cx: 0.53, cy: 0.54, rx: 0.1, ry: 0.085, color: '#34c759', label: 'Center group' },
+  { id: 'mk-2', cx: 0.47, cy: 0.7, rx: 0.045, ry: 0.035, color: '#ff3b30', label: 'Low flyer' },
+];
+demoMedia[2].annotations = ['Last run of the day, from the holster.'];
+demoMedia[2].marks = [
+  { id: 'mk-3', cx: 0.5, cy: 0.5, rx: 0.12, ry: 0.11, color: '#ffcc00', label: 'Group left of the dot' },
+  { id: 'mk-4', cx: 0.26, cy: 0.57, rx: 0.04, ry: 0.03, color: '#ff3b30', label: 'Flyer' },
+];
+// One existing target photo, scaled down, rides on a match so the match's photo card shows.
+{
+  const buf = readFileSync(join(targetDir, 'm1.jpg'));
+  const photoMatch = (stores.matches as { id: string; date: string }[]).find((m) => m.id === 'mt-23')!;
+  demoMedia.push({
+    id: 'md-demo-match-1', ...stamp(photoMatch.date), ownerType: 'match', ownerId: photoMatch.id, kind: 'image',
+    name: 'Zero check', annotations: ['Zero check at 15 yards the morning of the match.'], mime: 'image/jpeg',
+    data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer,
+  });
+}
 
-const snapshot: Snapshot = { exportedAt: Date.now(), lastModified: newest, stores, media: demoMedia };
+// exportedAt is pinned to the newest record's stamp, not the wall clock: the
+// generator must give the same bytes on every run (the file is reviewed and
+// diffed by hash), and nothing reads this stamp from the sample (the load-time
+// shift moves it with everything else and restoreSnapshot ignores it).
+const snapshot: Snapshot = { exportedAt: newest, lastModified: newest, stores, media: demoMedia };
+// One club Steel match drew placings that cannot both be true (27th of 37 overall yet 2nd of 20 in
+// division). Set after the draw so the main random stream is not disturbed.
+{
+  const m = stores.matches.find((x) => x.id === 'mt-30');
+  if (m) { m.divisionOf = 6; m.divisionPlace = 2; m.overallPlace = 12; }
+}
+
 const bytes = buildFlog(snapshot);
 const outPath = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'demo-dataset.bin');
 writeFileSync(outPath, bytes);

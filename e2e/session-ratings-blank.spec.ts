@@ -20,7 +20,7 @@ test.describe('New session ratings start blank, not 5', () => {
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
     // Reopen the session we just logged (newest row at the top of the list).
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByTestId('session-guns-card')).toBeVisible();
 
     // Expand the ratings section and confirm every field is blank (not 5).

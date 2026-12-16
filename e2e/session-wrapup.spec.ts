@@ -62,7 +62,7 @@ test.describe('Wrap-Up: Notes always visible; Range fee reveal re-opens on every
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
     // Reopen and confirm the fixed fee AND the note actually persisted.
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
     // An existing session with a saved fee loads the Range fee reveal already open.
     await expect(page.getByLabel(/Range fee/)).toHaveValue('20');
@@ -89,7 +89,7 @@ test.describe('Wrap-Up: Notes always visible; Range fee reveal re-opens on every
 
     // Reopen: Notes shows the saved text with no taps, but the Range fee
     // reveal is collapsed — a note alone must not force it open.
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
     await expect(page.getByLabel('Notes')).toHaveValue('No range fee this time, just notes.');
     const feeToggle = page.getByRole('button', { name: 'Range fee' });

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { seedDemo, gotoSection, gotoTab, bottomSave } from './helpers';
+import { seedDemoNoReminders, gotoSection, gotoTab, bottomSave } from './helpers';
 import { formatDayKey } from '../src/lib/dates.ts';
 
 /*
@@ -156,7 +156,7 @@ test.describe('one battery verdict — the optic badge and the battery reminder 
   // build's coordinator (session 137 follow-up) — the spec's literal
   // instruction here was impossible as written, not a shortcut taken here.
   test('collision on Parts: an unassigned optic explicitly linked via "Set a battery reminder" reads Active there too', async ({ page }) => {
-    await seedDemo(page);
+    await seedDemoNoReminders(page);
     await createOptic(page, 'PartsLink', 'Optic'); // unassigned — legacy match can never reach this one
     await expandOptic(page, 'PartsLink Optic');
     await logBatteryChange(page, dayOffset(-400));
@@ -183,7 +183,7 @@ test.describe('one battery verdict — the optic badge and the battery reminder 
   });
 
   test("the Battery reminder row is a door: tapping it opens that reminder's own edit form, where Delete Reminder lives", async ({ page }) => {
-    await seedDemo(page);
+    await seedDemoNoReminders(page);
     await createOptic(page, 'RowDoor', 'Optic');
     await expandOptic(page, 'RowDoor Optic');
     const main = page.getByRole('main');
@@ -620,7 +620,7 @@ test.describe('one battery verdict — the optic badge and the battery reminder 
  *  the real form. Split out so every collision test starts from the same
  *  known baseline and creates its own isolated gun. */
 async function createGunAndDemo(page: Page, gunName: string): Promise<void> {
-  await seedDemo(page);
+  await seedDemoNoReminders(page);
   await createGun(page, gunName);
 }
 

@@ -71,9 +71,12 @@ function shiftIsoDate(isoDate: string, shiftMs: number): string {
 }
 
 /** Whole-week shift, in ms, that lands the newest dated session or match in
- *  [now-14d, now-7d]. 0 if the log is already that fresh (or newer). (The
- *  current demo has no planned sessions, but planned ones would count too —
- *  the anchor is simply the newest date either store carries.) */
+ *  [now-14d, now-7d]. 0 if the log is already that fresh (or newer). Planned
+ *  sessions (planned === true) are SKIPPED when picking that newest date: a plan
+ *  is a day that has not happened yet, so if one counted, a plan dated after the
+ *  last real session would become the anchor and drag all the real history back
+ *  by the plan's lead time. A planned session is still shifted like every other
+ *  record (shiftInPlace walks the whole snapshot), so it stays in the future. */
 export function demoDateShiftMs(snap: Snapshot, nowMs: number): number {
   // The true newest record governs, per the spec: sessions AND matches are
   // interleaved in the story, and considering only one store could still
@@ -83,6 +86,7 @@ export function demoDateShiftMs(snap: Snapshot, nowMs: number): number {
     const records = snap.stores[storeName];
     if (!records) continue;
     for (const record of records) {
+      if ((record as { planned?: unknown }).planned === true) continue;
       const date = (record as { date?: unknown }).date;
       if (typeof date === 'string' && ISO_DATE_RE.test(date)) {
         const ms = noonUtcMs(date);

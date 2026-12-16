@@ -101,7 +101,7 @@ test.describe('Drills collapsible', () => {
     await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 
     // Reopen the saved session.
-    await page.getByRole('main').locator('.row-tap').first().click();
+    await page.getByRole('main').locator('.row-tap', { hasNotText: 'Planned' }).first().click();
     await expect(page.getByRole('heading', { name: 'Edit Session' })).toBeVisible();
 
     // Drills section loads collapsed.

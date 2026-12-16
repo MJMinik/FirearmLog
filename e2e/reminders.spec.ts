@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoSection, gotoTab, barCancel, bottomSave } from './helpers';
+import { seedDemoNoReminders, gotoSection, gotoTab, barCancel, bottomSave } from './helpers';
 
 // Reminders feature (spec §6 / §6b LOCKED). These run on both projects (desktop
 // sidebar + phone More), so the two-tier Home model and the section grouping are
 // proven on both nav layouts. We seed the demo so guns exist (round-count
-// reminders need one) and Home shows its dashboard; the demo carries NO reminders,
-// so every reminder here is one the test created through the real UI.
+// reminders need one) and Home shows its dashboard; the sample ships with reminders, so each test
+// clears them first (seedDemoNoReminders) and every reminder here is one the test
+// created through the real UI.
 
 /** A local YYYY-MM-DD `days` from today — reminders are measured against real today. */
 function dayOffset(days: number): string {
@@ -49,7 +50,7 @@ const cardWith = (page: Page, heading: string) =>
   page.getByRole('main').locator('.card').filter({ has: page.getByRole('heading', { name: heading }) });
 
 test('empty state does the discovery — template library or your own', async ({ page }) => {
-  await seedDemo(page);
+  await seedDemoNoReminders(page);
   await openReminders(page);
   const main = page.getByRole('main');
   await expect(main.getByText('No reminders yet.')).toBeVisible();
@@ -58,7 +59,7 @@ test('empty state does the discovery — template library or your own', async ({
 });
 
 test('a template prefills the form and saves a reminder', async ({ page }) => {
-  await seedDemo(page);
+  await seedDemoNoReminders(page);
   await openReminders(page);
   const main = page.getByRole('main');
 
@@ -77,7 +78,7 @@ test('a template prefills the form and saves a reminder', async ({ page }) => {
 });
 
 test('an overdue reminder rises into Home Needs Attention, never Coming up', async ({ page }) => {
-  await seedDemo(page);
+  await seedDemoNoReminders(page);
   await openReminders(page);
 
   await addDateReminder(page, 'Overdue Batt', -3);
@@ -92,7 +93,7 @@ test('an overdue reminder rises into Home Needs Attention, never Coming up', asy
 });
 
 test('an upcoming reminder sits in Home Coming up, never Needs Attention', async ({ page }) => {
-  await seedDemo(page);
+  await seedDemoNoReminders(page);
   await openReminders(page);
 
   await addDateReminder(page, 'Soon Batt', 10);
@@ -107,7 +108,7 @@ test('an upcoming reminder sits in Home Coming up, never Needs Attention', async
 });
 
 test('Home Coming up caps at 4 with a "See all coming up (N)" overflow row', async ({ page }) => {
-  await seedDemo(page);
+  await seedDemoNoReminders(page);
   await openReminders(page);
   const main = page.getByRole('main');
 
@@ -127,7 +128,7 @@ test('Home Coming up caps at 4 with a "See all coming up (N)" overflow row', asy
 });
 
 test('Add to Calendar exists for a date reminder and is absent for a round-count one', async ({ page }) => {
-  await seedDemo(page);
+  await seedDemoNoReminders(page);
   await openReminders(page);
   const main = page.getByRole('main');
 
@@ -148,7 +149,7 @@ test('Add to Calendar exists for a date reminder and is absent for a round-count
 });
 
 test('the Reminders screen groups by urgency: Overdue, Coming up, Later', async ({ page }) => {
-  await seedDemo(page);
+  await seedDemoNoReminders(page);
   await openReminders(page);
 
   await addDateReminder(page, 'Grp Overdue', -2);
@@ -162,7 +163,7 @@ test('the Reminders screen groups by urgency: Overdue, Coming up, Later', async 
 
 // Push 3, item 5 (decision 119): "Common reminders" leads in both states.
 test('with a reminder present, Common reminders is the filled button on the left and + Add reminder the outlined one', async ({ page }) => {
-  await seedDemo(page);
+  await seedDemoNoReminders(page);
   await openReminders(page);
   await addDateReminder(page, 'Order check', 30);
   const main = page.getByRole('main');

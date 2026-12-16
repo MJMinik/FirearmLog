@@ -409,7 +409,8 @@ test.describe('Pinned navigation bar', () => {
 
   test('NAV-7: desktop: the bar sits directly below the 40 px menu bar and the banner, inside the content column, and the sidebar is not covered', async ({ page }) => {
     test.setTimeout(150_000);
-    await page.setViewportSize({ width: 1280, height: 900 });
+    // 800 tall, not 900: the sample's Glock 19 now has a care guide linked, so its Edit Gun form is a little shorter and must still overflow.
+    await page.setViewportSize({ width: 1280, height: 800 });
     await seedDemo(page);
     for (const f of [FORMS[0], FORMS[7]]) {
       await f.reach(page);
