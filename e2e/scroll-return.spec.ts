@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { seedDemo, gotoTab, isDesktop, barCancel } from './helpers';
+import { seedDemo, gotoTab, gotoSection, isDesktop, barCancel } from './helpers';
 
 // Decision 104 (15 Dec 2026): Back and Cancel return to the place in the list
 // you left. Before this, every return landed at the top of the page -- and the
@@ -30,6 +30,17 @@ async function scrollToDeepSessionRow(page: Page) {
   const y = await scrollY(page);
   expect(y, 'the test row must be far enough down to prove anything').toBeGreaterThan(1500);
   return { row, y, label, rows };
+}
+
+/** Fill the smallest valid session on an open Log Session form and press Save. */
+async function saveSmallestSession(page: Page) {
+  const gunsCard = page.getByTestId('session-guns-card');
+  await gunsCard.locator('button.gun-toggle').first().click();
+  await gunsCard.getByRole('spinbutton').first().fill('40');
+  const ammoCard = page.locator('.card', { has: page.getByRole('heading', { name: 'Ammo Used' }) });
+  const typeSelect = ammoCard.locator('select').first();
+  if ((await typeSelect.inputValue()) === '') await typeSelect.selectOption({ index: 1 });
+  await page.locator('.navbar-action', { hasText: 'Save' }).click();
 }
 
 /** The Log's heading carries an info button, so its accessible name is not
@@ -114,19 +125,40 @@ test.describe('Back and Cancel return to the place you left (decision 104)', () 
     await expect(page.getByRole('heading', { name: 'Log Session', exact: true })).toBeVisible();
     expect(await page.evaluate(() => (history.state as { view?: unknown })?.view)).toBeTruthy();
     // The smallest valid session: one gun, some rounds, an ammo type.
-    const gunsCard = page.getByTestId('session-guns-card');
-    await gunsCard.locator('button.gun-toggle').first().click();
-    await gunsCard.getByRole('spinbutton').first().fill('40');
-    const ammoCard = page.locator('.card', { has: page.getByRole('heading', { name: 'Ammo Used' }) });
-    const typeSelect = ammoCard.locator('select').first();
-    if ((await typeSelect.inputValue()) === '') await typeSelect.selectOption({ index: 1 });
-    await page.locator('.navbar-action', { hasText: 'Save' }).click();
+    await saveSmallestSession(page);
     await expectOnLog(page);
     // Give a wrong return-to-place every chance to happen before judging.
     await page.waitForFunction(() => document.documentElement.scrollHeight > 3000);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     expect(await scrollY(page)).toBe(0);
     expect(y).toBeGreaterThan(1500);
+  });
+
+  // Review fix (15 Dec 2026): after a save the Log tab's entry is still in history
+  // underneath, holding the place the Log was left at. Browser Back from there
+  // changes nothing on screen (a bare tab to the same bare tab), so it must not
+  // move the page to that old place either.
+  test('Log: after saving a NEW session, the browser Back moves nothing', async ({ page }) => {
+    await seedDemo(page);
+    const { y } = await scrollToDeepSessionRow(page);
+    expect(y).toBeGreaterThan(1500);
+    await page.getByRole('button', { name: '+ Log Session' }).evaluate((el: HTMLElement) => el.click());
+    await expect(page.getByRole('heading', { name: 'Log Session', exact: true })).toBeVisible();
+    await saveSmallestSession(page);
+    await expectOnLog(page);
+    await page.waitForFunction(() => document.documentElement.scrollHeight > 3000);
+    expect(await scrollY(page)).toBe(0);
+    // Saving left a spare history entry behind (tabs are not in history). Read
+    // a little way down, then Back: nothing on screen changes, so the page must
+    // not move either, neither to the place the Log was left at before the new
+    // session (it did, in the first version) nor to the top.
+    await page.evaluate(() => window.scrollTo(0, 700));
+    expect(await scrollY(page)).toBe(700);
+    await page.goBack();
+    await expectOnLog(page);
+    // Wait out the whole window in which a return-to-place could still happen.
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 2300)));
+    expect(await scrollY(page)).toBe(700);
   });
 
   test('an edit opened from Home still saves to the top of the Log', async ({ page }) => {
@@ -151,12 +183,15 @@ test.describe('Back and Cancel return to the place you left (decision 104)', () 
   });
 
   test('Log calendar: something opened from the Calendar returns to the top of the List, as before', async ({ page }) => {
-    // Short window so the Calendar page scrolls on both layouts.
-    await page.setViewportSize({ width: page.viewportSize()!.width, height: 420 });
+    // 520 tall: short enough that the Calendar page scrolls, tall enough that the
+    // desktop project really gets the desktop layout (its gate is min-width 900
+    // AND min-height 500; 420 silently gave it the phone layout).
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 520 });
     await seedDemo(page);
     await gotoTab(page, 'Log');
     await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Calendar' }).click();
     await expect(page.locator('.cal-cell').first()).toBeVisible();
+    if (isDesktop(page)) await expect(page.getByRole('menubar', { name: 'FirearmLog menu bar' })).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 250));
     expect(await scrollY(page)).toBeGreaterThan(150);
     await page.getByRole('button', { name: '+ Plan Session' }).evaluate((el: HTMLElement) => el.click());
@@ -167,6 +202,65 @@ test.describe('Back and Cancel return to the place you left (decision 104)', () 
     await page.waitForFunction(() => document.documentElement.scrollHeight > 3000);
     await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
     expect(await scrollY(page)).toBe(0);
+  });
+
+  // The Calendar rule must hold for a route that does not go through a Log row:
+  // here the menu bar opens Settings (desktop only), then browser Back.
+  test('Log calendar: Settings opened from the menu bar, then Back, shows the List at the top', async ({ page }) => {
+    test.skip(!isDesktop(page), 'the menu bar is a desktop surface');
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 520 });
+    await seedDemo(page);
+    await gotoTab(page, 'Log');
+    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Calendar' }).click();
+    await expect(page.locator('.cal-cell').first()).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 250));
+    expect(await scrollY(page)).toBeGreaterThan(150);
+    const bar = page.getByRole('menubar', { name: 'FirearmLog menu bar' });
+    await bar.getByRole('menuitem', { name: 'FirearmLog', exact: true }).click();
+    await page.getByRole('menu', { name: 'FirearmLog', exact: true }).getByRole('menuitem', { name: /^Settings/ }).click();
+    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+    await page.goBack();
+    await expectOnLog(page);
+    await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForFunction(() => document.documentElement.scrollHeight > 3000);
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 1200)));
+    expect(await scrollY(page)).toBe(0);
+  });
+
+  // Review fix (15 Dec 2026): a screen that comes back SHORTER than the place
+  // it was left at settles at its own bottom promptly, and never jumps later.
+  // The Optics rows collapse again on return, so a page left far down with a
+  // row open comes back about 600px shorter.
+  test('a screen that comes back shorter never jumps late', async ({ page }) => {
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 560 });
+    await seedDemo(page);
+    await gotoSection(page, 'Optics');
+    const rows = page.getByRole('main').locator('button[aria-expanded]');
+    await expect(rows).toHaveCount(5);
+    await rows.last().click();
+    const reminderBtn = page.getByRole('button', { name: 'Set a battery reminder' });
+    await expect(reminderBtn).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 99999));
+    const y = await scrollY(page);
+    expect(y, 'left far down the expanded page').toBeGreaterThan(300);
+    await reminderBtn.click();
+    await expect(page.getByRole('heading', { name: /Reminder/ }).first()).toBeVisible();
+    await barCancel(page).click();
+    await expect(page.getByRole('main').locator('button[aria-expanded]')).toHaveCount(5);
+    // The page is shorter than the saved place now (the row is closed again).
+    const settle = () => page.evaluate(() => {
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      return { y: Math.round(window.scrollY), max };
+    });
+    // Wherever the page is once the list is back (its top, or its new bottom
+    // if that is within a toolbar's height of the saved place), it stays there.
+    // The first version of this feature jumped to the bottom two seconds later.
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 700)));
+    const at = await settle();
+    expect(at.max, 'the returned page is shorter than the place that was left').toBeLessThan(y);
+    expect(at.max, 'and still scrolls, so a late jump to its bottom would show').toBeGreaterThan(0);
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 2500)));
+    expect((await settle()).y).toBe(at.y);
   });
 
   test('a small scroll is returned to as well (80 points down the Log)', async ({ page }) => {
@@ -228,6 +322,8 @@ test.describe('Back and Cancel return to the place you left (decision 104)', () 
     await page.goBack();
     await page.getByRole('button', { name: 'Keep editing' }).click();
     await expectSessionLoaded(page);
+    // The typed note survived "Keep editing": saving below saves THIS text.
+    await expect(notes).toHaveValue('scroll-return guard test');
     await page.locator('.navbar-action', { hasText: 'Save' }).click();
     await expectOnLog(page);
     await expectReturned(page, y);

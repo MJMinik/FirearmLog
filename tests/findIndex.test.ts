@@ -13,7 +13,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FIND_INDEX, findEntries } from '../src/ui/findIndex.ts';
 import { matchesQuery } from '../src/ui/matchQuery.ts';
-import { searchFindEntries, parentIconFor } from '../src/ui/findSearch.ts';
+import { searchFindEntries, parentIconFor, goToFindTarget } from '../src/ui/findSearch.ts';
+import { cancelScrollReturn } from '../src/ui/scrollReturn.ts';
 
 const MAIN_TABS = ['home', 'log', 'compete', 'progress'];
 
@@ -183,7 +184,7 @@ test('sidebarPathFor: the three examples from decision 76', () => {
   const byId = (id: string) => FIND_INDEX.find((e) => e.id === id)!;
   assert.equal(sidebarPathFor(byId('compete-log-classifier')), 'Compete → + Log Classifier');
   assert.equal(sidebarPathFor(byId('log-search')), 'Log → Search & Filter');
-  assert.equal(sidebarPathFor(byId('costs-purchase')), 'Costs & Purchases → + Purchase');
+  assert.equal(sidebarPathFor(byId('costs-purchase')), 'Costs & Purchases → + Add Purchase');
 });
 
 // Entitlement build (28 Sep 2026): the Settings "Your license" card is found by
@@ -231,4 +232,86 @@ test('natural words land where a shooter means (ammo count, inventory, sand, rec
     assert.ok(r.includes('costs-purchase'), `"${q}" should find Log a purchase`);
     assert.ok(r.indexOf('costs-purchase') < r.indexOf('settings-license'), `"${q}": Log a purchase must come before the license entry`);
   }
+});
+
+// ── Find-a-screen push 2 (15 Dec 2026) ──────────────────────────────────────
+
+// Item 2: the sidebar's Enter opens searchFindEntries(...)[0], the phone's best
+// match. These five first entries are what the phone showed BEFORE the change
+// and must keep showing; the sidebar's Enter is tied to the same function.
+test('the best match (what Enter opens) for mag, gun, drill, cost, reminder is unchanged', () => {
+  const entries = findEntries();
+  const first = (q: string) => searchFindEntries(q, entries)[0]?.id;
+  assert.equal(first('mag'), 'magazines');
+  assert.equal(first('gun'), 'guns');
+  assert.equal(first('drill'), 'drills');
+  assert.equal(first('cost'), 'costs');
+  assert.equal(first('reminder'), 'reminders');
+});
+
+// Item 6: which inside entries land on a thing, and that each names an anchor
+// no other entry shares. (The screens carry the matching data-find-anchor;
+// e2e/find-a-screen.spec.ts proves the landing in a real browser.)
+test('exactly these inside entries carry an anchor, each one unique', () => {
+  const withAnchor = FIND_INDEX.filter((e) => e.anchor);
+  assert.deepEqual(withAnchor.map((e) => e.id).sort(), [
+    'compete-classification', 'help-feedback', 'home-attention', 'home-status', 'log-deleted', 'log-planned',
+    'log-search', 'progress-accuracy', 'progress-drill-history', 'progress-goals', 'progress-grid',
+    'progress-skills-check', 'progress-timed', 'progress-trends', 'settings-license', 'sync-compress',
+  ].sort());
+  for (const e of withAnchor) assert.equal(e.kind, 'inside', `${e.id}: only inside entries carry an anchor`);
+  assert.equal(new Set(withAnchor.map((e) => e.anchor)).size, withAnchor.length, 'anchors are unique');
+});
+
+// Entries whose go opens their own form or screen need no anchor.
+test('entries that open their own screen have no anchor', () => {
+  for (const id of ['compete-log-match', 'manage-lists', 'drills-tempo', 'setup', 'costs-purchase', 'compete-log-classifier']) {
+    assert.equal(FIND_INDEX.find((e) => e.id === id)?.anchor, undefined, id);
+  }
+});
+
+// Item 6: goToFindTarget navigates FIRST, then (only for an anchored entry)
+// queues the walk to the anchor. A stub window records the order.
+test('goToFindTarget navigates first and queues the anchor walk only for anchored entries', () => {
+  const calls: string[] = [];
+  const g = globalThis as Record<string, unknown>;
+  const saved = { window: g.window, raf: g.requestAnimationFrame, caf: g.cancelAnimationFrame };
+  g.window = { addEventListener: () => {}, removeEventListener: () => {}, scrollY: 0 };
+  g.requestAnimationFrame = () => { calls.push('anchor-frame'); return 1; };
+  g.cancelAnimationFrame = () => {};
+  try {
+    const open = () => calls.push('open');
+    const tab = () => calls.push('tab');
+    const byId = (id: string) => FIND_INDEX.find((e) => e.id === id)!;
+    goToFindTarget(byId('progress-timed'), open, tab);
+    assert.deepEqual(calls, ['tab', 'anchor-frame'], 'a tab entry with an anchor: navigate, then walk to it');
+    calls.length = 0;
+    goToFindTarget(byId('sync-compress'), open, tab);
+    assert.deepEqual(calls, ['open', 'anchor-frame'], 'a view entry with an anchor: navigate, then walk to it');
+    calls.length = 0;
+    goToFindTarget(byId('guns'), open, tab);
+    assert.deepEqual(calls, ['open'], 'an entry without an anchor only navigates');
+  } finally {
+    // The walk left its stop function in the module's single cancel slot: clear
+    // it BEFORE the stubbed globals go, or it would outlive them.
+    cancelScrollReturn();
+    g.window = saved.window; g.requestAnimationFrame = saved.raf; g.cancelAnimationFrame = saved.caf;
+  }
+});
+
+// Item 5: the More row reads the full name; the sidebar's short label stays.
+test('the numbers guide: full name for More and the index, short label for the sidebar, path says the full name', () => {
+  const n = FIND_INDEX.find((e) => e.id === 'numbers')!;
+  assert.equal(n.name, 'How the numbers work');
+  assert.equal(n.short, 'The numbers');
+  assert.equal(n.phone, 'More → How the numbers work');
+  for (const e of FIND_INDEX) assert.ok(!e.phone.includes('More → The numbers'), `${e.id}: phone path must use the full name`);
+});
+
+// Item 7: the index names the button by the words printed on it.
+test('the purchase path says "+ Add Purchase", the button\'s own label', () => {
+  const p = FIND_INDEX.find((e) => e.id === 'costs-purchase')!;
+  assert.match(p.phone, /\+ Add Purchase$/);
+  assert.match(p.desktop, /\+ Add Purchase$/);
+  for (const e of FIND_INDEX) assert.ok(!/\+ Purchase/.test(e.phone + e.desktop), `${e.id}: old "+ Purchase"`);
 });

@@ -118,6 +118,10 @@ input, select, textarea, button { font-size: max(16px, 1rem); font-family: inher
    readers). It's never in the Tab order, so suppress the focus ring — a keyboard
    user never lands here, so this can't hide a real focus indicator. */
 .large-title:focus { outline: none; }
+/* A Find landing moves focus to the thing it scrolled to (scrollToAnchor). Like
+   the page title above, that is a place for the keyboard and screen readers to
+   start from, not a control, so it shows no ring. */
+[data-find-landed]:focus { outline: none; }
 
 .card {
   background: var(--bg-card);
@@ -598,6 +602,7 @@ select.category-pick {
    renders as the bottom tab bar — hidden there exactly like .side-title
    below, and shown only once the sidebar layout kicks in (same breakpoint). */
 .tabbar .find-box { display: none; }
+.tabbar .find-empty { display: none; }
 /* The unlabeled cold-audit fix (session 79): the sidebar's own visible
    result-count line ("3 screens found · Esc to clear") — dim text, same
    token .row-sub/.report-note already clear 4.5:1 with in both schemes. */
@@ -1337,6 +1342,27 @@ h2.disclosure-h2 { margin: 0; font-size: inherit; font-weight: inherit; }
   }
   .tabbar button.active { background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .tabbar .glyph { font-size: 18px; width: 22px; text-align: center; }
+  /* The row Enter opens while the Find box is filtering the sidebar (the best
+     match, which is not always the first row down the list). The 3px amber bar
+     on the left edge carries the marker; the card-coloured fill is only a light
+     extra, and nothing about the row's size changes. It reads differently from
+     .active's amber wash, and the text keeps its own colour on the fill, so
+     contrast is the row's usual. */
+  .tabbar button.find-best { box-shadow: inset 3px 0 0 var(--accent-ink); }
+  .tabbar button.find-best:not(.active) { background: var(--bg-card); }
+  /* High-contrast (forced colours) modes drop box-shadow and backgrounds, which
+     would remove the marker: draw it as an outline in the system highlight. */
+  @media (forced-colors: active) {
+    .tabbar button.find-best { outline: 2px solid Highlight; outline-offset: -2px; }
+  }
+  /* The sidebar's "nothing matched" line (shared wording with the phone's More
+     results; see FindNoMatch). Hidden on the phone, where this nav is the
+     bottom bar. The link is an inline link here, not a sidebar row. */
+  .tabbar .find-empty { display: block; margin: 0; padding: 0 14px 14px; }
+  .tabbar .find-empty .link-btn {
+    display: inline; width: auto; min-height: 0; padding: 0 2px; border-radius: 0;
+    font-size: inherit; font-weight: 400; text-align: left; color: var(--accent-ink);
+  }
   /* C1: every section gets its own sidebar entry on desktop. */
   .tabbar button.sidebar-only { display: flex; }
   /* The "More" tab is a phone-only affordance — on desktop the sidebar already

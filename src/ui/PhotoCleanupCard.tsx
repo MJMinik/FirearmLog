@@ -4,18 +4,19 @@
 //
 // RENAMED AND RELOCATED (Michael's decision, 25 Aug 2026, built 27 Aug). It was
 // "Free Up Space" on its own always-visible menu row. It is now "Compress
-// Photos" and lives inside Sync & Backup as a card that shows itself only when
-// there is actually something to compress. Two reasons that is better than it
-// sounds. A row that is present every time and usually leads to "nothing to do"
-// teaches the shooter to ignore it, so it is worst exactly when it finally
-// matters. And this card's own copy has always told him to "use Save to File
-// above" first -- which was untrue on a screen of its own, and is true here,
-// because Save to File is now genuinely the card above it.
+// Photos" and lives inside Sync & Backup as a card. Its menu row is gone (a row
+// that is present every time and usually leads to "nothing to do" teaches the
+// shooter to ignore it), and this card's own copy has always told him to "use
+// Save to File above" first -- which is true here, because Save to File is
+// genuinely the card above it.
 //
-// The `standalone` prop went with the screen. It existed only to keep the card
-// visible with a "nothing to free up" message when it had no work; that state
-// has no home now, and keeping a prop nothing passes is how dead branches
-// survive long enough to be mistaken for behaviour.
+// The card is always on Sync & Backup (15 Dec 2026). It
+// used to hide itself when no photo was oversized, which left the "Compress
+// Photos (free up space)" Find result landing on a screen that did not show it.
+// With nothing to compress it now shows its heading and one sentence and no
+// button; once there is something, the full card appears as before. It stays
+// hidden for the instant before the check has answered, so "nothing to
+// compress" is never shown on a guess.
 //
 // Safety (working rule 9 — this rewrites the user's real stored photos):
 //  - Each photo is updated IN PLACE (same record id) so references from guns
@@ -26,15 +27,18 @@
 //  - Processed one at a time so a phone never holds many decoded images at once.
 //    The loop itself lives in photoCleanupRun.ts so it can be tested directly.
 //  - The user is told to Save to File (back up) first, and must confirm.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { hasOversizedMedia, withExclusiveIo } from '../lib/db.ts';
 import { runPhotoCleanup } from './photoCleanupRun.ts';
 import { prepareUploadBytes } from './shrinkImage.ts';
 import { ConfirmSheet } from './Sheet.tsx';
 
 // Photos this big almost certainly haven't been shrunk yet (a 1600px JPEG is
-// well under this). Used to decide whether there's anything to free up — so the
-// card only appears when it has a job to do (e.g. after importing old data).
+// well under this). Used to decide whether there's anything to free up (e.g.
+// after importing old data). A photo is "oversized" when it is LARGER than this
+// many bytes (hasOversizedMedia compares with >). The "nothing to compress"
+// sentence below says "still full size" and states no figure, so it stays true
+// when this number is retuned; e2e/compress-photos.spec.ts pins the boundary.
 const OVERSIZE_BYTES = 1_200_000;
 
 type Stage =
@@ -43,22 +47,45 @@ type Stage =
   | { name: 'working'; done: number; total: number }
   | { name: 'done'; shrunk: number; savedMB: string };
 
-export function PhotoCleanupCard() {
+/** `rescanKey`: any number that changes when the log's photos may have changed
+ *  under this card without it being remounted (a Load from File finishing on the
+ *  same screen). A change makes the card look again. */
+export function PhotoCleanupCard({ rescanKey = 0 }: { rescanKey?: number }) {
   const [stage, setStage] = useState<Stage>({ name: 'idle' });
   const [hasOversized, setHasOversized] = useState(false);
+  // False until the probe below has answered. If it never answers (the read
+  // failed) the card stays hidden rather than claim there is nothing to do.
+  const [checked, setChecked] = useState(false);
 
-  // On open, check whether any stored photo is still full-size. If none, the
-  // card hides itself — there is nothing to compress, so there is nothing to
-  // say. P-7 probe: the cursor stops at the first oversize hit so the photo
-  // library never lands in memory at once — only one record is live at a time.
+  // Bumped when a run finishes, so the card looks again after its own work.
+  const [ranTick, setRanTick] = useState(0);
+
+  // On open, and again whenever the log's photos may have changed (a Load from
+  // File finishing on this screen, or this card's own run finishing), check
+  // whether any stored photo is still full-size. With none, the card says so
+  // and offers nothing to press. While it looks again it says nothing, so a
+  // stale "nothing to compress" is never on screen over fresh photos. P-7
+  // probe: the cursor stops at the first oversize hit so the photo library
+  // never lands in memory at once — only one record is live at a time.
   useEffect(() => {
     let alive = true;
+    setChecked(false);
     void (async () => {
-      const oversized = await hasOversizedMedia(OVERSIZE_BYTES);
-      if (alive) setHasOversized(oversized);
+      try {
+        const oversized = await hasOversizedMedia(OVERSIZE_BYTES);
+        if (alive) { setHasOversized(oversized); setChecked(true); }
+      } catch { /* unreadable: stay hidden, as the card always did on a failed probe */ }
     })();
     return () => { alive = false; };
-  }, []);
+  }, [rescanKey, ranTick]);
+
+  // A load replaced the log: a finished run's "Done" message is about the old
+  // photos. Go back to the idle card (which the probe above then fills in).
+  const firstKey = useRef(rescanKey);
+  useEffect(() => {
+    if (rescanKey === firstKey.current) return;
+    setStage((s) => (s.name === 'done' ? { name: 'idle' } : s));
+  }, [rescanKey]);
 
   async function run() {
     setStage({ name: 'working', done: 0, total: 0 });
@@ -81,14 +108,24 @@ export function PhotoCleanupCard() {
       (done, total) => setStage({ name: 'working', done, total })
     );
     setStage({ name: 'done', shrunk, savedMB: (savedBytes / (1024 * 1024)).toFixed(1) });
+    setRanTick((t) => t + 1);
   }
 
-  // Nothing to free up (and not mid-run / not showing a result). Inline on the
-  // More screen the card hides itself; on its own screen it stays and says so.
-  if (stage.name === 'idle' && !hasOversized) return null;
+  // Not checked yet: say nothing rather than guess.
+  if (stage.name === 'idle' && !checked) return null;
+  // Nothing to free up (and not mid-run / not showing a result): the card stays
+  // so the Find result for it lands on something, and says so in one sentence.
+  if (stage.name === 'idle' && !hasOversized) {
+    return (
+      <div className="card" data-find-anchor="sync-compress">
+        <h2>Compress Photos</h2>
+        <p className="report-note">No photo in your log is still full size, so there is nothing to compress. Videos are left alone.</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="card">
+    <div className="card" data-find-anchor="sync-compress">
       <h2>Compress Photos</h2>
       <p className="report-note" style={{ marginBottom: 12 }}>
         Some photos in your log are still full size. Making smaller copies of them frees up room

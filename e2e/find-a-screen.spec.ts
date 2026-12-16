@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { seedDemo, isDesktop, nav, gotoSection, gotoTab } from './helpers';
+import { seedDemo, isDesktop, nav, gotoSection, gotoTab, contrastOf } from './helpers';
 import { findEntries } from '../src/ui/findIndex.ts';
 
 // Find a screen (decision 75, 12 Sep 2026, build 2): the search box atop the
@@ -33,6 +33,60 @@ function resultLocator(page: Page, id: string) {
 }
 
 
+// Entries whose anchored element is drawn only when it has something to show,
+// and the sample log has nothing for them. Listed by id so a NEW absence fails
+// the table below instead of passing quietly. Each maps to something on the same
+// page that exists only once the page's data has loaded, so "absent" is judged
+// on a finished page, not a loading one.
+const ANCHOR_ABSENT_IN_SAMPLE: Record<string, string> = {
+  'log-deleted': '[data-find-anchor="log-planned"]',
+  'progress-timed': '[data-find-anchor="progress-grid"]',
+};
+
+/** The bottom edge of whatever is pinned to the top: the menu bar, the sample
+ *  banner, the screen's own bar (fixed ones where they are, sticky ones where
+ *  they stick). Measured in the page, once landed. */
+const pinnedEdge = (page: Page) => page.evaluate(() => {
+  let edge = 0;
+  for (const el of document.querySelectorAll<HTMLElement>('.menubar, .sample-banner, main .navbar')) {
+    const r = el.getBoundingClientRect();
+    if (r.height === 0) continue;
+    const cs = getComputedStyle(el);
+    if (cs.position === 'fixed') edge = Math.max(edge, r.bottom);
+    else if (cs.position === 'sticky') edge = Math.max(edge, (parseFloat(cs.top) || 0) + r.height);
+  }
+  return edge;
+});
+
+/** The landing is exact: the thing's top is within 3px of the pinned edge + 8,
+ *  OR the page is scrolled as far as it goes (the thing cannot sit higher), OR
+ *  the page cannot scroll at all. "In the viewport" alone passes for anything
+ *  near the top of a page, so it proves nothing about the walk. */
+async function expectLandedExactly(page: Page, anchor: string) {
+  // Twice, 500ms apart: a screen that draws empty and fills in later passes
+  // this for an instant on its empty page (short enough that "as far as it
+  // goes" is true), so the landing must also hold after the data has arrived.
+  await landedNow(page, anchor);
+  await page.waitForTimeout(500);
+  await landedNow(page, anchor);
+}
+
+async function landedNow(page: Page, anchor: string) {
+  await expect.poll(async () => {
+    const edge = await pinnedEdge(page);
+    return page.evaluate(([sel, e]) => {
+      const el = document.querySelector(sel as string);
+      if (!el) return 'no anchor';
+      const top = el.getBoundingClientRect().top;
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      if (Math.abs(top - ((e as number) + 8)) <= 3) return 'ok';
+      if (max === 0) return 'ok';
+      if (Math.abs(window.scrollY - max) <= 2 && top >= (e as number)) return 'ok';
+      return `top ${Math.round(top)}, wanted ${Math.round((e as number) + 8)}, scrollY ${Math.round(window.scrollY)}, max ${max}`;
+    }, [`[data-find-anchor="${anchor}"]`, edge] as const);
+  }, { timeout: 8000 }).toBe('ok');
+}
+
 test.describe('Find a screen', () => {
   test.beforeEach(async ({ page }) => {
     await seedDemo(page);
@@ -44,6 +98,22 @@ test.describe('Find a screen', () => {
       await findInput(page).fill(entry.words[0]);
       await resultLocator(page, entry.id).click();
       await expect(page.getByRole('heading', { name: entry.landing }).first()).toBeVisible();
+      // A thing INSIDE a page lands on that thing, not the top of its page.
+      if (entry.anchor) {
+        const target = page.locator(`[data-find-anchor="${entry.anchor}"]`).first();
+        if (entry.id in ANCHOR_ABSENT_IN_SAMPLE) {
+          // The sample log has nothing to show for this one (it is drawn only
+          // when it has something to show), so the page opens at its top.
+          // Judged on a loaded page: wait for something that exists only then.
+          await expect(page.locator(ANCHOR_ABSENT_IN_SAMPLE[entry.id]).first()).toBeAttached();
+          await expect(target).toHaveCount(0);
+          await page.waitForTimeout(500);
+          expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        } else {
+          await expect(target).toBeInViewport();
+          await expectLandedExactly(page, entry.anchor);
+        }
+      }
     });
   }
 });
@@ -147,7 +217,7 @@ test.describe('Find a screen — desktop-only behavior', () => {
     await expect(classifier.locator('.side-sub')).toHaveText('Compete → + Log Classifier');
     await findInput(page).fill('purchase');
     const purchase = nav(page).getByRole('button', { name: 'Log a purchase (gear, fees, parts)', exact: true });
-    await expect(purchase.locator('.side-sub')).toHaveText('Costs & Purchases → + Purchase');
+    await expect(purchase.locator('.side-sub')).toHaveText('Costs & Purchases → + Add Purchase');
     await findInput(page).fill('optics');
     const optics = nav(page).getByRole('button', { name: 'Optics', exact: true });
     await expect(optics).toBeVisible();
@@ -220,15 +290,23 @@ test.describe('Find a screen — jumping to where you already are', () => {
     await expect(page.getByRole('heading', { name: 'FirearmLog' }).first()).toBeVisible();
   });
 
-  test('phone: the More tab shows the short sidebar label for the numbers guide', async ({ page }) => {
+  // Push 2, item 5: the More row reads the entry's full name; only the desktop
+  // sidebar keeps the short label.
+  test('phone: the More row for the numbers guide reads "How the numbers work"', async ({ page }) => {
     test.skip(isDesktop(page), 'phone-only surface');
     await seedDemo(page);
     await goToFindBox(page);
-    // The row's accessible name is the label plus its chevron ("The numbers ›");
-    // CI runs the BUILT app and computed it exactly that way (E2E #398, the
-    // only red). Assert the whole name so dev and build agree.
-    await expect(page.getByRole('button', { name: /^The numbers ›$/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^How the numbers work/ })).toHaveCount(0);
+    // The row's accessible name is the label plus its chevron ("... ›");
+    // CI runs the BUILT app and computed it exactly that way (E2E #398).
+    await expect(page.getByRole('button', { name: /^How the numbers work ›$/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^The numbers/ })).toHaveCount(0);
+  });
+
+  test('desktop: the sidebar row for the numbers guide still reads "The numbers"', async ({ page }) => {
+    test.skip(!isDesktop(page), 'desktop-only surface');
+    await seedDemo(page);
+    await expect(nav(page).getByRole('button', { name: 'The numbers', exact: true })).toBeVisible();
+    await expect(nav(page).getByRole('button', { name: /^How the numbers work/ })).toHaveCount(0);
   });
 });
 
@@ -398,5 +476,263 @@ test.describe('Search boxes: the clear button geometry', () => {
   test('NEW-1/2: a list search box', async ({ page }) => {
     await gotoSection(page, 'Drills');
     await checkClearButton(page, page.getByRole('main').getByRole('searchbox').first(), 'Drills list search');
+  });
+});
+
+// Push 2, item 2 (desktop): Enter in the sidebar's Find box opens the BEST match,
+// the first entry of the same ranking the phone's More results use, not the
+// first row down the sidebar (which is Home whenever "Needs Attention" matches).
+test.describe('Find a screen — Enter opens the best match (desktop sidebar)', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 900, 'desktop-only surface');
+
+  const cases: [string, string, string][] = [
+    ['mag', 'magazines', 'Magazines'],
+    ['gun', 'guns', 'Guns'],
+    ['drill', 'drills', 'Drills'],
+    ['cost', 'costs', 'Costs & Purchases'],
+    ['reminder', 'reminders', 'Reminders'],
+  ];
+  for (const [word, id, heading] of cases) {
+    test(`"${word}" then Enter opens ${heading}`, async ({ page }) => {
+      await seedDemo(page);
+      await findInput(page).fill(word);
+      // The row Enter will open is marked, and only that one.
+      const best = nav(page).locator(`[data-find-id="${id}"]`);
+      await expect(best).toHaveClass(/find-best/);
+      // Enter works from the box, not from the row, so the row announces no shortcut.
+      await expect(best).not.toHaveAttribute('aria-keyshortcuts', /.*/);
+      await expect(nav(page).locator('.find-best')).toHaveCount(1);
+      await findInput(page).press('Enter');
+      await expect(page.getByRole('heading', { level: 1, name: new RegExp(`^${heading}`) })).toBeVisible();
+      await expect(findInput(page)).toHaveValue('');
+    });
+  }
+
+  test('ArrowDown moves focus to that same best row, not the first row down the list', async ({ page }) => {
+    await seedDemo(page);
+    await findInput(page).fill('mag');
+    const rows = nav(page).locator('[data-find-id]').filter({ visible: true });
+    // Prove the premise: the best match is NOT the first row in sidebar order.
+    expect(await rows.first().getAttribute('data-find-id')).not.toBe('magazines');
+    await findInput(page).press('ArrowDown');
+    await expect(nav(page).locator('[data-find-id="magazines"]')).toBeFocused();
+  });
+
+  test('the best row is marked differently from the open row, keeps its height, and passes contrast in both schemes', async ({ page }) => {
+    await seedDemo(page);
+    const home = nav(page).locator('[data-find-id="home"]');
+    const openRow = await home.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { bg: cs.backgroundColor, shadow: cs.boxShadow };
+    });
+    await findInput(page).fill('mag');
+    const best = nav(page).locator('[data-find-id="magazines"]');
+    await expect(best).toHaveClass(/find-best/);
+    const marked = await best.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const h = el.getBoundingClientRect().height;
+      el.classList.remove('find-best');
+      const h2 = el.getBoundingClientRect().height;
+      el.classList.add('find-best');
+      return { bg: cs.backgroundColor, shadow: cs.boxShadow, h, h2 };
+    });
+    expect(marked.h, 'marking the row must not change its height').toBe(marked.h2);
+    expect(marked.shadow).not.toBe('none');
+    expect(openRow.shadow).toBe('none');
+    expect(marked.bg, 'the best row must not look like the open row').not.toBe(openRow.bg);
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const { contrast } = await contrastOf(page, '[data-find-id="magazines"].find-best');
+      expect(contrast, `${scheme} best-row text`).toBeGreaterThanOrEqual(4.5);
+    }
+    await page.emulateMedia({ colorScheme: null });
+  });
+});
+
+// Push 2, item 2 (phone side): the More results card is already ranked, so its
+// first row IS the best match. Pinned here so the ranking cannot drift from what
+// the sidebar's Enter opens.
+test('phone: the More results for these five words still start with the same best match', async ({ page }) => {
+  test.skip(isDesktop(page), 'phone-only surface');
+  await seedDemo(page);
+  await goToFindBox(page);
+  for (const [word, id] of [['mag', 'magazines'], ['gun', 'guns'], ['drill', 'drills'], ['cost', 'costs'], ['reminder', 'reminders']]) {
+    await findInput(page).fill(word);
+    expect(await page.locator('[data-find-id]').filter({ visible: true }).first().getAttribute('data-find-id'), word).toBe(id);
+  }
+});
+
+// Push 2, item 3: no result must not leave an empty sidebar.
+test.describe('Find a screen — nothing matched (desktop sidebar)', () => {
+  test.skip(({ viewport }) => (viewport?.width ?? 0) < 900, 'desktop-only surface');
+
+  test('the sidebar says so, in the phone\'s words, and its link opens the index and clears the box', async ({ page }) => {
+    await seedDemo(page);
+    await findInput(page).fill('zzzz');
+    await expect(nav(page).getByText('Nothing called that. Try another word, or open the')).toBeVisible();
+    await expect(findBox(page).locator('[aria-live="polite"]')).toHaveText('0 screens found · Esc to clear');
+    const link = nav(page).getByRole('button', { name: 'Where do I find… index' });
+    await expect(link).toBeVisible();
+    // It fits the 220px sidebar.
+    const n = (await nav(page).boundingBox())!;
+    const l = (await link.boundingBox())!;
+    expect(l.x).toBeGreaterThanOrEqual(n.x);
+    expect(l.x + l.width).toBeLessThanOrEqual(n.x + n.width + 0.5);
+    // Reachable by keyboard: Tab from the box goes to the clear button, then the link.
+    await findInput(page).focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Tour & Setup' }).first()).toBeVisible();
+    await expect(findInput(page)).toHaveValue('');
+  });
+
+  test('already on Tour & Setup, the link still clears the box', async ({ page }) => {
+    await seedDemo(page);
+    await gotoSection(page, 'Tour & Setup');
+    await findInput(page).fill('zzzz');
+    await nav(page).getByRole('button', { name: 'Where do I find… index' }).click();
+    await expect(findInput(page)).toHaveValue('');
+    await expect(page.getByRole('heading', { name: 'Tour & Setup' }).first()).toBeVisible();
+  });
+});
+
+// Push 2, item 6: a result for something INSIDE a page lands on that thing.
+test.describe('Find a screen — lands on the thing inside the page', () => {
+  for (const [word, id, anchor] of [
+    ['skills check', 'progress-skills-check', 'progress-skills-check'],
+    ['trends', 'progress-trends', 'progress-trends'],
+  ]) {
+    test(`${id}: the thing sits just below the pinned top bars, not under them`, async ({ page }) => {
+      await seedDemo(page);
+      await goToFindBox(page);
+      await findInput(page).fill(word);
+      await resultLocator(page, id).click();
+      const target = page.locator(`[data-find-anchor="${anchor}"]`).first();
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+      await expect.poll(async () => {
+        const top = (await target.boundingBox())!.y;
+        return Math.abs(top - ((await pinnedEdge(page)) + 8));
+      }).toBeLessThanOrEqual(2);
+    });
+  }
+
+  test('a tab tapped right after a Find jump still lands at the top (the landing is cancelled)', async ({ page }) => {
+    await seedDemo(page);
+    await goToFindBox(page);
+    await findInput(page).fill('progress');
+    await expect(resultLocator(page, 'progress-goals')).toBeVisible();
+    // Both taps inside ONE task, so the tab tap provably comes before any frame
+    // in which the landing could have scrolled.
+    await page.evaluate(() => {
+      const row = document.querySelector<HTMLElement>('[data-find-id="progress-goals"]')!;
+      const tab = Array.from(document.querySelectorAll<HTMLElement>('nav[aria-label="Main"] button'))
+        .find((b) => b.textContent?.trim() === 'Progress')!;
+      row.click();
+      tab.click();
+    });
+    await expect(page.getByRole('heading', { name: 'Progress' }).first()).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+});
+
+// Review fixes (15 Dec 2026), push 2.
+test.describe('Find a screen — focus, interruption, the index link, repeat Enter', () => {
+  const activeIn = (page: Page, anchor: string) => page.evaluate((a) =>
+    !!document.activeElement?.closest(`[data-find-anchor="${a}"]`), anchor);
+
+  // On the sidebar, Enter opens the BEST match for "trends", which is "Skills Check
+  // & Rating trends" (it ranks ahead of "Trends" by table order); on the phone the
+  // result row for Trends is tapped.
+  test('F3: after a landing, keyboard focus is on the thing, and Tab does not scroll back to the top', async ({ page }) => {
+    await seedDemo(page);
+    await goToFindBox(page);
+    await findInput(page).fill('trends');
+    const anchor = isDesktop(page) ? 'progress-skills-check' : 'progress-trends';
+    if (isDesktop(page)) await findInput(page).press('Enter');
+    else await resultLocator(page, 'progress-trends').click();
+    await expect.poll(() => activeIn(page, anchor), { timeout: 8000 }).toBe(true);
+    await expectLandedExactly(page, anchor);
+    const y = await page.evaluate(() => window.scrollY);
+    expect(y).toBeGreaterThan(300);
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(400);
+    const after = await page.evaluate(() => ({ y: window.scrollY, h: window.innerHeight }));
+    expect(Math.abs(after.y - y), 'Tab moved on from the landed thing, not back to the top').toBeLessThan(after.h);
+  });
+
+  test('F3: focus that someone has put elsewhere before the landing is not taken', async ({ page }) => {
+    test.skip(!isDesktop(page), 'the sidebar box');
+    await seedDemo(page);
+    await findInput(page).fill('trends');
+    await findInput(page).press('Enter');
+    // As soon as the Progress page has a button, put focus on it (inside the
+    // same page task, before the walk's settled frames can have passed).
+    await page.waitForFunction(() => {
+      const b = document.querySelector<HTMLElement>('main .button');
+      if (!b) return false;
+      b.id = 'focus-elsewhere'; b.focus({ preventScroll: true });
+      return true;
+    });
+    await expectLandedExactly(page, 'progress-skills-check');
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('focus-elsewhere');
+  });
+
+  test('F4: a landing that something else has scrolled away from is not pulled back', async ({ page }) => {
+    await seedDemo(page);
+    await goToFindBox(page);
+    await findInput(page).fill('trends');
+    await resultLocator(page, 'progress-trends').click();
+    await expectLandedExactly(page, 'progress-trends');
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+    // No input event: a script, standing in for a scrollbar drag or find-in-page.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test('F5: the no-match link lands on the "Where do I find…" index', async ({ page }) => {
+    if (isDesktop(page)) await page.setViewportSize({ width: 1024, height: 768 });
+    await seedDemo(page);
+    await goToFindBox(page);
+    await findInput(page).fill('zzzz');
+    await page.getByRole('button', { name: 'Where do I find… index' }).click();
+    await expect(page.getByRole('heading', { name: 'Where do I find…' })).toBeVisible();
+    await expectLandedExactly(page, 'help-index');
+    expect(await page.evaluate(() => window.scrollY), 'the index is not at the top of Tour & Setup').toBeGreaterThan(100);
+    await expect.poll(() => activeIn(page, 'help-index')).toBe(true);
+  });
+
+  test('F5: with Tour & Setup already open and scrolled to the top, the link still lands on the index', async ({ page }) => {
+    test.skip(!isDesktop(page), 'the sidebar link');
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await seedDemo(page);
+    await gotoSection(page, 'Tour & Setup');
+    await expect(page.getByRole('heading', { name: 'Where do I find…' })).toBeAttached();
+    await findInput(page).fill('zzzz');
+    await nav(page).getByRole('button', { name: 'Where do I find… index' }).click();
+    await expectLandedExactly(page, 'help-index');
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+    await expect(findInput(page)).toHaveValue('');
+  });
+
+  test('F6: Enter on the marked row when that section is already open clears the box', async ({ page }) => {
+    test.skip(!isDesktop(page), 'the sidebar box');
+    await seedDemo(page);
+    await gotoSection(page, 'Guns');
+    await expect(page.getByRole('heading', { name: 'Guns' }).first()).toBeVisible();
+    await findInput(page).fill('guns');
+    await expect(nav(page).locator('[data-find-id="guns"]')).toHaveClass(/find-best/);
+    await findInput(page).press('Enter');
+    await expect(findInput(page)).toHaveValue('');
+    // And the same for a main tab already showing.
+    await gotoTab(page, 'Home');
+    await findInput(page).fill('home');
+    await expect(nav(page).locator('[data-find-id="home"]')).toHaveClass(/find-best/);
+    await findInput(page).press('Enter');
+    await expect(findInput(page)).toHaveValue('');
   });
 });

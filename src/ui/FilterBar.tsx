@@ -36,7 +36,7 @@ export function LogFilterBar({ value, onChange, firearms, shown, total }: {
 
   return (
     <>
-      <div className="filter-bar">
+      <div className="filter-bar" data-find-anchor="log-search" role="group" aria-label="Search and Filter">
         <button className="button secondary" onClick={() => setOpen(true)}>
           Search &amp; Filter{active > 0 ? ` (${active})` : ''}
         </button>

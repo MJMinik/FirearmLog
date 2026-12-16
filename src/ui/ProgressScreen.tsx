@@ -180,7 +180,7 @@ export function ProgressScreen({ refreshKey, open }: { refreshKey: number; open:
     <div className="screen">
       <h1 className="large-title">Progress</h1>
 
-      <div className="card">
+      <div className="card" data-find-anchor="progress-goals">
         <h2>Goals <InfoTip title="Goals">Set a target like "Bill Drill under 2.0s." Add several in a row, check one off when you hit it, and edit any goal later. Your North Star is the one thing you're ultimately working toward, like "USPSA A — 2027" — tap the star to pin it to the top here and keep it in front of you on Home. Keep it short; it shows on one line.</InfoTip></h2>
         {stats.total > 0 && (
           <p className="report-note">{stats.open} open · {stats.achieved} achieved</p>
@@ -382,7 +382,7 @@ function HeatmapCard({ sessions }: { sessions: Session[] }) {
   const labelFont = Math.min(24, Math.max(11, Math.round((10 * w) / 360)));
   const labelH = labelFont + 4;
   return (
-    <div className="card">
+    <div className="card" data-find-anchor="progress-grid">
       <h2>Training grid <InfoTip title="Training grid">Each square is a day — darker means more rounds, with the months labeled along the bottom. Switch between the last 26 or 52 weeks. On a phone the squares are too small to tap one by one, so the grid is just to look at — tap a month below it for that month's totals. On a bigger screen, tap a square to open that day's session report — drills, notes, and target photos on one page (the checkbox switches to just showing the count). To change a session, open it from the Log tab.</InfoTip></h2>
       <div className="chart-filters">
         <select aria-label="Training grid weeks"
@@ -515,7 +515,7 @@ function SpeedAccuracyTrendCard({ matches, coachingRemarks, onDisableRemarks }: 
     : null;
 
   return (
-    <div className="card" id="accuracy-across-matches">
+    <div className="card" id="accuracy-across-matches" data-find-anchor="progress-accuracy">
       <h2>Accuracy across matches <InfoTip title="Accuracy across matches">Your USPSA accuracy — the share of available points you kept — across your matches, oldest to newest, with the dates along the bottom. Tap any dot for that match's name, date, and number. This is the place to read the trend: one match is a small sample; the run of matches is the signal for whether you're getting cleaner or looser over a season. There's no pace line on purpose: raw time isn't comparable across different matches, so pace shows up only as a note below, and only when a clear pattern holds.</InfoTip></h2>
       <p className="report-note" style={{ marginTop: 0 }}>
         Points kept — {Math.round(min)}% to {Math.round(max)}% across {pts.length} USPSA matches.
@@ -631,7 +631,7 @@ function TrendsCard({ sessions, matches, firearms, drills, classifiers, malfunct
   const anyRounds = totals.live + totals.match + totals.dry > 0;
 
   return (
-    <div className="card">
+    <div className="card" data-find-anchor="progress-trends">
       <h2>Trends <InfoTip title="Trends">Your rounds and reps over the span you pick. "Dry : live sessions" is how many dry-fire sessions you log for every live session — matches aren't counted here. "Malfunctions / 1,000" is your stoppage rate. Filter by gun or gun type. Tap a bar for that month's exact numbers.</InfoTip></h2>
       {/* Progressive disclosure: show the chart with its defaults (last 12 mo, all guns)
           first; the filter row is one tap away rather than clutter above the data. */}
@@ -691,7 +691,7 @@ function TrendsCard({ sessions, matches, firearms, drills, classifiers, malfunct
 
       {prs.length > 0 && (
         <>
-          <h2 style={{ marginTop: 12 }}>Personal Records</h2>
+          <h2 style={{ marginTop: 12 }} data-find-anchor="progress-drill-history">Personal Records</h2>
           {prs.map((p) => (
             <button className="pr-row" key={p.name}
               onClick={() => open({ kind: 'drill-history', name: p.name })}>
@@ -740,7 +740,7 @@ function TimedSkillsCard({ sets }: { sets: SkillSet[] }) {
   const split = coldVsWarm(sets, skill);
 
   return (
-    <div className="card">
+    <div className="card" data-find-anchor="progress-timed">
       <h2>Timed Skills <InfoTip title="Timed Skills">Your best time per set for draws, reloads, splits, transitions, and par drills, logged from Log Session → Timed Skills. Diamonds mark a "cold" set — the day's first work, no warmup — so a slower cold number doesn't look like backsliding.</InfoTip></h2>
       <div className="chip-row" role="group" aria-label="Pick a timed skill">
         {TIMED_SKILLS.filter((s) => available.includes(s.key)).map((s) => (
@@ -895,7 +895,7 @@ function SkillsCard({ skills, loggedDrills, accuracyAvailable, open, onScrollToA
   }
 
   return (
-    <div className="card">
+    <div className="card" data-find-anchor="progress-skills-check">
       <h2>Skills Check <InfoTip title="Skills Check">Rate yourself 1–10 in eight areas now and then. You'll see your latest scores, your average, and every check you've saved. Where a timer can back it up, a "Measured" link takes you to the numbers — your rating is your opinion, the drill trend is the timer's.</InfoTip></h2>
       <button className="button secondary" onClick={onNew}>+ New Check</button>
       {!latest && (

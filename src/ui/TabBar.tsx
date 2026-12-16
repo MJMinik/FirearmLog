@@ -3,8 +3,8 @@
 // One component, two layouts via CSS; nothing is built twice.
 //
 // The sidebar sections are grouped to match the phone More screen: Your Gear /
-// Training / Records / App & Data (Tour & Setup, Settings, Sync & Backup, Free
-// Up Space), each a direct sidebar entry on desktop and a row under More on the
+// Training / Records / App & Data (Tour & Setup, Settings, Sync & Backup, Export
+// as CSV, Import from CSV), each a direct sidebar entry on desktop and a row under More on the
 // phone. The phone-only "More" tab opens that grouped menu; on desktop the
 // sidebar IS the menu, so the More button is hidden. Phone and desktop tell the
 // same story.
@@ -16,21 +16,21 @@
 // FIND_GROUP_ORDER. This is the ONE table the Find box, the sidebar, and the
 // Tour & Setup index all read — the layout and behavior below are unchanged
 // from before the refactor when the new Find box is empty.
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { View } from './nav.ts';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './Icon.tsx';
 import { FIND_INDEX, FIND_GROUP_ORDER, findEntries } from './findIndex.ts';
 import type { FindEntry, FindGroupLabel } from './findIndex.ts';
-import { FindBox } from './FindBox.tsx';
-import { goToFindTarget, matchesEntry, parentIconFor, sidebarPathFor, MAIN_GROUP } from './findSearch.ts';
+import { FindBox, FindNoMatch } from './FindBox.tsx';
+import { goToFindTarget, goToHelpIndex, matchesEntry, parentIconFor, searchFindEntries, sidebarPathFor, MAIN_GROUP } from './findSearch.ts';
 
 export type TabId = 'home' | 'log' | 'compete' | 'progress' | 'more';
 
 const SCREEN_ENTRIES = FIND_INDEX.filter((e) => e.kind === 'screen');
 
 // H1 (cold audit, session 79): `short` is the sidebar's own shorter label
-// (the numbers -> "The numbers") — the More tab and the Help index still
+// (the numbers -> "The numbers") — the phone's More screen and the Help index
 // read `name` in full, straight off FIND_INDEX, so only this file needs it.
 const TABS: { id: TabId; label: string; icon: IconName; entry: FindEntry }[] = SCREEN_ENTRIES
   .filter((e) => e.group === MAIN_GROUP && 'tab' in e.go)
@@ -100,6 +100,64 @@ export function TabBar({ active, onChange, view, onOpen, findInputRef }: {
   const anySectionOn = ALL_SECTIONS.some(sectionOn);
 
   const gatedIds = new Set(gated.map((e) => e.id));
+  // The row Enter opens (and ArrowDown lands on): the FIRST entry of the same
+  // ranking the phone's More results use, not the first row down the sidebar.
+  // The sidebar keeps its grouped order; this row is only marked (find-best)
+  // so Enter is never a surprise.
+  const best = query ? searchFindEntries(query, gated)[0] : undefined;
+  // Marked with a class only. (No aria-keyshortcuts: Enter opens it from the
+  // Find box, not from the row itself, so announcing it on the row would be
+  // wrong.)
+  const bestClass = (e: FindEntry) => (e.id === best?.id ? 'find-best' : '');
+
+  // Keep the lit row inside the sidebar. On a computer the sidebar is a fixed
+  // column that scrolls by itself, and the lit row can sit below its bottom
+  // edge when the screen was opened some way other than clicking that row (the
+  // menu bar, a shortcut). Only the sidebar's own scroll moves, so the page
+  // never does.
+  const navRef = useRef<HTMLElement>(null);
+  const scrolledFor = useRef<string | null>(null);
+  const litKey = ALL_SECTIONS.find(sectionOn)?.entry.id ?? active;
+  const queryRef = useRef(query);
+  queryRef.current = query;
+  const keepLitInView = (force: boolean) => {
+    if (queryRef.current) return; // a filtered sidebar is short; settle once the box is empty
+    if (!force && scrolledFor.current === litKey) return;
+    const nav = navRef.current;
+    // The bottom tab bar (phone layout) does not scroll: nothing to do there.
+    if (!nav || !window.matchMedia('(min-width: 900px) and (min-height: 500px)').matches) return;
+    const row = nav.querySelector<HTMLElement>('button[aria-current="page"]:not(.phone-only)');
+    if (!row) return;
+    const n = nav.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    if (r.height === 0 || n.height === 0) return; // hidden sidebar
+    scrolledFor.current = litKey;
+    const pad = 8;
+    if (r.bottom > n.bottom) nav.scrollTop += r.bottom - n.bottom + pad;
+    else if (r.top < n.top) nav.scrollTop -= n.top - r.top + pad;
+  };
+  // When the lit row changes, and when the box is emptied again (Esc, or a
+  // jump that cleared it): the filtered list was short, the full one is not.
+  useEffect(() => {
+    if (query) { scrolledFor.current = null; return; }
+    keepLitInView(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [litKey, query]);
+  // View > Show Sidebar: the sidebar goes from no height to its height, with
+  // the lit row wherever the scroll was left.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || typeof ResizeObserver === 'undefined') return;
+    let wasHidden = nav.getBoundingClientRect().height === 0;
+    const ro = new ResizeObserver(() => {
+      const hidden = nav.getBoundingClientRect().height === 0;
+      if (wasHidden && !hidden) keepLitInView(true);
+      wasHidden = hidden;
+    });
+    ro.observe(nav);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [litKey]);
   const visibleTabs = TABS.filter((t) => gatedIds.has(t.entry.id) && (!query || matchesEntry(query, t.entry)));
   // The four main tabs carry no group label of their own in the sidebar (they
   // sit as bare top buttons, unlike Your Gear/Training/Records/App & Data), so
@@ -130,7 +188,7 @@ export function TabBar({ active, onChange, view, onOpen, findInputRef }: {
     const already = 'tab' in entry.go
       ? active === entry.go.tab && !view
       : !!view && view.kind === entry.go.view.kind;
-    goToFindTarget(entry.go, onOpen, onChange);
+    goToFindTarget(entry, onOpen, onChange);
     if (already) setQ('');
   };
 
@@ -145,7 +203,7 @@ export function TabBar({ active, onChange, view, onOpen, findInputRef }: {
     const path = sidebarPathFor(e);
     const subId = path ? `find-sub-${e.id}` : undefined;
     return (
-      <button key={e.id} data-find-id={e.id} className="sidebar-only"
+      <button key={e.id} data-find-id={e.id} className={['sidebar-only', bestClass(e)].filter(Boolean).join(' ')}
         aria-describedby={subId}
         onClick={() => jump(e)}>
         <span className="glyph" aria-hidden="true">
@@ -159,22 +217,41 @@ export function TabBar({ active, onChange, view, onOpen, findInputRef }: {
     );
   };
 
-  const tabButton = (t: { id: TabId; label: string; icon: IconName; entry?: FindEntry }, extraClass = '') => (
+  const tabButton = (t: { id: TabId; label: string; icon: IconName; entry?: FindEntry }, extraClass = '') => {
+    // The four main tabs also work as sidebar rows on a computer, so they go
+    // dark while a section row is lit. The phone-only More button does not:
+    // on the phone a section (Guns, Settings...) is reached THROUGH More, and
+    // More is where you still are. (It is hidden on a computer by CSS.)
+    const lit = t.id === 'more' ? active === 'more' : active === t.id && !anySectionOn;
+    return (
     <button
       key={t.id}
       data-find-id={t.entry?.id}
-      className={[extraClass, active === t.id && !anySectionOn ? 'active' : ''].filter(Boolean).join(' ')}
-      aria-current={active === t.id && !anySectionOn ? 'page' : undefined}
-      onClick={() => onChange(t.id)}>
+      className={[extraClass, lit ? 'active' : '', t.entry ? bestClass(t.entry) : ''].filter(Boolean).join(' ')}
+      aria-current={lit ? 'page' : undefined}
+      // Through the same jump as a Find result, so picking the screen you are
+      // already on still clears the box (Enter on the marked row).
+      onClick={() => (t.entry ? jump(t.entry) : onChange(t.id))}>
       <span className="glyph" aria-hidden="true"><Icon name={t.icon} /></span>
       {t.label}
     </button>
-  );
+    );
+  };
+
+  // Opening the index from the sidebar's "nothing matched" line. When Tour &
+  // Setup is already open nothing changes, so the box is cleared here (the
+  // effect above only clears it on a navigation that lands).
+  const openIndex = () => {
+    const already = view?.kind === 'help';
+    goToHelpIndex(onOpen);
+    if (already) setQ('');
+  };
 
   return (
-    <nav className="tabbar" aria-label="Main">
+    <nav className="tabbar" aria-label="Main" ref={navRef}>
       <div className="side-title" aria-hidden="true">FirearmLog</div>
-      <FindBox query={q} onChange={setQ} resultCount={resultCount} inputRef={findInputRef} visibleCount />
+      <FindBox query={q} onChange={setQ} resultCount={resultCount} inputRef={findInputRef} visibleCount bestId={best?.id} />
+      {query && resultCount === 0 && <FindNoMatch className="report-note find-empty" onOpenIndex={openIndex} />}
       {visibleTabs.map((t) => tabButton(t))}
       {mainInsideMatches.map(insideButton)}
       {groupsView.map((g) => {
@@ -184,9 +261,9 @@ export function TabBar({ active, onChange, view, onOpen, findInputRef }: {
             <div className="nav-group-label" aria-hidden="true">{g.label}</div>
             {g.visibleSections.map((s) => (
               <button key={s.target.kind} data-find-id={s.entry.id}
-                className={`sidebar-only ${sectionOn(s) ? 'active' : ''}`}
+                className={`sidebar-only ${sectionOn(s) ? 'active' : ''} ${bestClass(s.entry)}`.trim()}
                 aria-current={sectionOn(s) ? 'page' : undefined}
-                onClick={() => onOpen(s.target)}>
+                onClick={() => jump(s.entry)}>
                 <span className="glyph" aria-hidden="true"><Icon name={s.icon} /></span>
                 {s.label}
               </button>

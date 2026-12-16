@@ -28,7 +28,10 @@ export async function gotoSection(page: Page, name: string): Promise<void> {
     await nav(page).getByRole('button', { name }).first().click();
   } else {
     await nav(page).getByRole('button', { name: 'More' }).first().click();
-    await page.getByRole('main').getByRole('button', { name }).first().click();
+    // The sidebar's short label for the numbers guide is "The numbers"; the More
+    // row reads the full name, "How the numbers work" (push 2, item 5).
+    const phoneName = name === 'The numbers' ? 'How the numbers work' : name;
+    await page.getByRole('main').getByRole('button', { name: phoneName }).first().click();
   }
 }
 

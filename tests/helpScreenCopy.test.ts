@@ -83,7 +83,7 @@ test('HelpScreen has a "Where do I find…" section built from FIND_INDEX/FIND_G
 test('every "Where do I find…" row is tappable, routed through goToFindTarget (open/onGoTab)', () => {
   // Build 2: every FIND_INDEX entry has a `go` (tab or view), so the four
   // main tabs are tappable now too — no more plain-text fallback rows.
-  assert.match(src, /onClick=\{\(\) => goToFindTarget\(entry\.go, open, onGoTab\)\}/);
+  assert.match(src, /onClick=\{\(\) => goToFindTarget\(entry, open, onGoTab\)\}/);
   assert.doesNotMatch(src, /<div className="row">/, 'no row should fall back to plain, untappable text anymore');
 });
 

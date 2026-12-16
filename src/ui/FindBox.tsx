@@ -8,16 +8,34 @@
 import { useRef } from 'react';
 import { ListSearch } from './ListSearch.tsx';
 
-/** The first result row currently on screen: every Find result carries
- *  data-find-id, and sits beside the box inside the same nav or screen. */
-function firstResult(from: HTMLElement | null): HTMLElement | null {
+/** The result row Enter opens and ArrowDown focuses. Every Find result carries
+ *  data-find-id and sits beside the box inside the same nav or screen. When the
+ *  surface names its best match (`bestId`, the first entry of the phone's own
+ *  ranking) that row is the one, wherever it sits in the list; otherwise, or if
+ *  that row is not on screen, it is the first row on screen. */
+function enterTarget(from: HTMLElement | null, bestId: string | undefined): HTMLElement | null {
   const scope = from?.closest('nav, .screen') ?? null;
   if (!scope) return null;
-  const rows = Array.from(scope.querySelectorAll<HTMLElement>('[data-find-id]'));
-  return rows.find((r) => r.getClientRects().length > 0) ?? null;
+  const rows = Array.from(scope.querySelectorAll<HTMLElement>('[data-find-id]'))
+    .filter((r) => r.getClientRects().length > 0);
+  return rows.find((r) => bestId !== undefined && r.dataset.findId === bestId) ?? rows[0] ?? null;
 }
 
-export function FindBox({ query, onChange, resultCount, inputRef, label = 'Find a screen', visibleCount = false }: {
+/** The "nothing matched" line, shared by the phone's More results card and the
+ *  desktop sidebar so the two surfaces say the same thing and lead to the same
+ *  place: the "Where do I find…" index on Tour & Setup. */
+export function FindNoMatch({ onOpenIndex, className }: { onOpenIndex: () => void; className?: string }) {
+  return (
+    <p className={className}>
+      Nothing called that. Try another word, or open the{' '}
+      <button type="button" className="link-btn" onClick={onOpenIndex}>
+        Where do I find… index.
+      </button>
+    </p>
+  );
+}
+
+export function FindBox({ query, onChange, resultCount, inputRef, label = 'Find a screen', visibleCount = false, bestId }: {
   query: string;
   onChange: (v: string) => void;
   /** How many results are showing right now, for the aria-live announcement. */
@@ -36,6 +54,10 @@ export function FindBox({ query, onChange, resultCount, inputRef, label = 'Find 
    *  the phone card and the Help index keep the sr-only version, since a
    *  visible line there would just repeat what the rows below already show. */
   visibleCount?: boolean;
+  /** The id (data-find-id) of the row Enter opens: the best match, which on
+   *  the sidebar is not always the first row down the page, because the
+   *  sidebar keeps its own grouped order. Omitted: the first row on screen. */
+  bestId?: string;
 }) {
   const text = query.trim()
     ? `${resultCount} screen${resultCount === 1 ? '' : 's'} found${visibleCount ? ' · Esc to clear' : ''}`
@@ -46,18 +68,18 @@ export function FindBox({ query, onChange, resultCount, inputRef, label = 'Find 
       <ListSearch value={query} onChange={onChange} placeholder="Find a screen…" inputRef={inputRef}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && query) { e.preventDefault(); onChange(''); return; }
-          // Enter opens the first result, the same as tapping it; ArrowDown
-          // moves into the results. With no results, neither does anything.
+          // Enter opens the best result, the same as tapping it; ArrowDown
+          // moves into the results (to that same row). With no results, neither does anything.
           // Not while an input method is still composing a word (that Enter
           // confirms the word), and not when the list on screen was built for
           // an older query than the box now holds.
           if (e.nativeEvent.isComposing) return;
           if ((e.key === 'Enter' || e.key === 'ArrowDown') && query.trim()) {
             if (e.currentTarget.value !== query || resultCount === 0) return;
-            const first = firstResult(rootRef.current);
-            if (!first) return;
+            const target = enterTarget(rootRef.current, bestId);
+            if (!target) return;
             e.preventDefault();
-            if (e.key === 'Enter') first.click(); else first.focus();
+            if (e.key === 'Enter') target.click(); else target.focus();
           }
         }} />
       {/* Spec: "announces N screens found (singular '1 screen found') as the

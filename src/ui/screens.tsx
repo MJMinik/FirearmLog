@@ -27,8 +27,8 @@ import { ListSearch, matchesQuery } from './ListSearch.tsx';
 import type { TabId } from './TabBar.tsx';
 import { FIND_INDEX, FIND_GROUP_ORDER, findEntries } from './findIndex.ts';
 import type { FindEntry, FindGroupLabel } from './findIndex.ts';
-import { FindBox } from './FindBox.tsx';
-import { searchFindEntries, goToFindTarget, MAIN_GROUP } from './findSearch.ts';
+import { FindBox, FindNoMatch } from './FindBox.tsx';
+import { searchFindEntries, goToFindTarget, goToHelpIndex, MAIN_GROUP } from './findSearch.ts';
 import { isActive, isOwned, isFormer, isRetired, statusBadge } from '../lib/gunStatus.ts';
 import { MonthCalendar } from './Calendar.tsx';
 import type { CalItem } from './Calendar.tsx';
@@ -765,7 +765,7 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
 
           {/* ---- Needs Attention (dismissible) ---- */}
           {(showBackup || alerts.length > 0 || magCleaning.length > 0 || homeMagParts.count > 0 || dueRems.length > 0 || lowCans.length > 0 || (trainingGap !== null && trainingGap >= 14) || (ratingTrend?.dipping)) && (
-            <div className="card" style={{ marginTop: 16 }}>
+            <div className="card" style={{ marginTop: 16 }} data-find-anchor="home-attention">
               <h2 ref={needsHeadingRef} tabIndex={-1}>Needs Attention</h2>
               {actionProblem && <p className="report-note" role="alert">{actionProblem}</p>}
               {showBackup && (
@@ -865,7 +865,7 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
 
           {/* ---- Firearm Status + Rounds by Month (side by side on desktop) ---- */}
           <div className="dash-grid">
-            <div className="card">
+            <div className="card" data-find-anchor="home-status">
               <h2>Firearm Status</h2>
               {/* Audit #10: Home shows your active guns; retired/former live on the Guns screen. */}
               {firearms.filter(isActive).map(gun => (
@@ -968,16 +968,9 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
   );
 }
 
-export function LogScreen({ refreshKey, open: openView }: { refreshKey: number; open: (v: View) => void }) {
+export function LogScreen({ refreshKey, open }: { refreshKey: number; open: (v: View) => void }) {
   const { firearms, sessions, trashed, matches, ammo, loaded, error, reload } = useData(refreshKey);
   const [mode, setMode] = useState<'list' | 'calendar'>('list');
-  // Decision 104 returns Back and Cancel to the place in the LIST. This screen
-  // always comes back showing the List (the List/Calendar choice is not kept
-  // across a visit to another screen), so a position measured on the Calendar
-  // would land at an unrelated spot in the List. Anything opened while the
-  // Calendar is showing therefore records the top, which is where a return
-  // from the Calendar has always landed. Every open() below goes through this.
-  const open = (v: View) => { if (mode === 'calendar') window.scrollTo(0, 0); openView(v); };
   // Session-persistent by design (session 75, July 23 2026 — extension of the
   // Compete filter conferral, approved "1"): initialized from the module-scope
   // holder rather than always-empty, and every change writes back to it — see
@@ -1052,14 +1045,20 @@ export function LogScreen({ refreshKey, open: openView }: { refreshKey: number; 
   }
 
   return (
-    <div className="screen">
+    /* Decision 104 returns Back and Cancel to the place in the LIST. This
+       screen always comes back showing the List (the List/Calendar choice is
+       not kept across a visit to another screen), so a position measured on
+       the Calendar would be an unrelated spot in the List. While the Calendar
+       is showing, the screen asks to be returned to at its top, which is where
+       a return from the Calendar has always landed (see rememberScroll). */
+    <div className="screen" data-return-to={mode === 'calendar' ? 'top' : undefined}>
       <h1 className="large-title">Log <InfoTip title="Log">Every session and every match, plus a calendar — tap a day to open it, or start a new session. Swipe a session row left to delete it (hover it on a computer); deletions wait 30 days in Recently Deleted so you can restore them. Matches are deleted from the match itself.</InfoTip></h1>
       <p className="report-note" style={{ marginTop: -8, marginBottom: 12 }}>
         Your training record and your match record in one place: live practice,
         dry fire, classes, planned range trips, and every match you've logged —
         newest first. Matches are edited from their own page; tap one to open it.
       </p>
-      <div style={{ display: 'flex', gap: 8 }}>
+      <div style={{ display: 'flex', gap: 8 }} data-find-anchor="log-planned" role="group" aria-label="Log Session and Plan Session">
         <button className="button" style={{ flex: 1 }} onClick={() => open({ kind: 'session-form' })}>+ Log Session</button>
         <button className="button secondary" style={{ flex: 1 }} onClick={() => open({ kind: 'session-form', planned: true })}>+ Plan Session</button>
       </div>
@@ -1162,7 +1161,7 @@ function RecentlyDeleted({ trashed, firearms, onRestore, onForget }: {
   if (trashed.length === 0) return null;
   const now = Date.now();
   return (
-    <div className="card">
+    <div className="card" data-find-anchor="log-deleted" role="group" aria-label="Recently Deleted">
       <button className="row-tap" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span className="label">
           Recently Deleted
@@ -1242,16 +1241,11 @@ export function MoreScreen({ refreshKey, open, onGoTab }: {
       {query ? (
         <div className="card">
           {results.length === 0 ? (
-            <p className="report-note">
-              Nothing called that. Try another word, or open the{' '}
-              <button className="link-btn" onClick={() => open({ kind: 'help' })}>
-                Where do I find… index.
-              </button>
-            </p>
+            <FindNoMatch className="report-note" onOpenIndex={() => goToHelpIndex(open)} />
           ) : results.map((r) => (
             <button className="row-tap" key={r.id} data-find-id={r.id}
               aria-describedby={`find-more-sub-${r.id}`}
-              onClick={() => goToFindTarget(r.go, open, onGoTab)}>
+              onClick={() => goToFindTarget(r, open, onGoTab)}>
               <span className="label">
                 {r.name}
                 {/* L4: the composite main group's own name is noise here — the
@@ -1282,7 +1276,7 @@ export function MoreScreen({ refreshKey, open, onGoTab }: {
               {rows.map((e) => (
                 <button className="row-tap" key={e.id} onClick={() => open((e.go as { view: View }).view)}>
                   <span className="row-ico" aria-hidden="true"><Icon name={e.icon!} size={20} /></span>
-                  <span className="label">{e.short ?? e.name}</span>
+                  <span className="label">{e.name}</span>
                   <span className="value">›</span>
                 </button>
               ))}

@@ -52,7 +52,7 @@ export function LicenceCard() {
   const over = trial.count >= FREE_LIVE_FIRE_SESSIONS;
 
   return (
-    <div className="card" data-testid="licence-card">
+    <div className="card" data-testid="licence-card" data-find-anchor="settings-license">
       <h2>Your license</h2>
       <p className="sr-only" role="status" data-testid="licence-outcome">{outcome}</p>
       <div ref={statusRef} tabIndex={-1} className="licence-status">

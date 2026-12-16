@@ -67,6 +67,11 @@ export interface FindEntry {
   parent?: string;
   /** Render only while true (checked each render). Mirrors TabBar's own gate. */
   when?: () => boolean;
+  /** Inside rows only: the thing sits part-way down its page. The element that
+   *  carries `data-find-anchor="<this string>"` on the landing screen is where
+   *  the jump scrolls to (scrollToAnchor, scrollReturn.ts). Absent: the page
+   *  opens at its top. */
+  anchor?: string;
 }
 
 const G = {
@@ -93,37 +98,37 @@ export const FIND_INDEX: FindEntry[] = [
     phone: 'tab bar → Progress', desktop: 'sidebar → Progress', landing: 'Progress' },
 
   // ── Inside Home / Log / Compete / Progress ────────────────────────────────
-  { id: 'log-search', kind: 'inside', parent: 'log', name: 'Search & Filter your log', group: G.main, go: { tab: 'log' },
+  { id: 'log-search', kind: 'inside', anchor: 'log-search', parent: 'log', name: 'Search & Filter your log', group: G.main, go: { tab: 'log' },
     words: ['search', 'filter', 'find a session', 'search my log', 'search notes', 'find by gun', 'find by drill', 'find by place', 'find by instructor', 'look up a session'],
     phone: 'tab bar → Log → Search & Filter', desktop: 'sidebar → Log → Search & Filter', landing: 'Log' },
-  { id: 'log-deleted', kind: 'inside', parent: 'log', name: 'Recently Deleted sessions', group: G.main, go: { tab: 'log' },
+  { id: 'log-deleted', kind: 'inside', anchor: 'log-deleted', parent: 'log', name: 'Recently Deleted sessions', group: G.main, go: { tab: 'log' },
     words: ['deleted', 'recently deleted', 'trash', 'restore', 'undo delete', 'get a session back', 'undelete', 'bin'],
     phone: 'tab bar → Log → scroll to Recently Deleted', desktop: 'sidebar → Log → scroll to Recently Deleted', landing: 'Log' },
-  { id: 'log-planned', kind: 'inside', parent: 'log', name: 'Plan a session', group: G.main, go: { tab: 'log' },
+  { id: 'log-planned', kind: 'inside', anchor: 'log-planned', parent: 'log', name: 'Plan a session', group: G.main, go: { tab: 'log' },
     words: ['plan', 'planned session', 'schedule a session', 'upcoming', 'next range day', 'plan session', 'coming up'],
     phone: 'tab bar → Log → + Plan Session', desktop: 'sidebar → Log → + Plan Session', landing: 'Log' },
-  { id: 'progress-grid', kind: 'inside', parent: 'progress', name: 'Training grid', group: G.main, go: { tab: 'progress' },
+  { id: 'progress-grid', kind: 'inside', anchor: 'progress-grid', parent: 'progress', name: 'Training grid', group: G.main, go: { tab: 'progress' },
     words: ['training grid', 'heatmap', 'heat map', 'calendar squares', 'squares', 'days i shot', 'streak', 'green squares', 'activity grid', 'rounds by day', 'consistency'],
     phone: 'tab bar → Progress → Training grid', desktop: 'sidebar → Progress → Training grid', landing: 'Progress' },
-  { id: 'progress-goals', kind: 'inside', parent: 'progress', name: 'Goals & your North Star', group: G.main, go: { tab: 'progress' },
+  { id: 'progress-goals', kind: 'inside', anchor: 'progress-goals', parent: 'progress', name: 'Goals & your North Star', group: G.main, go: { tab: 'progress' },
     words: ['goals', 'goal', 'north star', 'target', 'targets i set', 'what am i working toward', 'add a goal', 'edit goal', 'check off a goal'],
     phone: 'tab bar → Progress → Goals', desktop: 'sidebar → Progress → Goals', landing: 'Progress' },
-  { id: 'progress-timed', kind: 'inside', parent: 'progress', name: 'Timed Skills', group: G.main, go: { tab: 'progress' },
+  { id: 'progress-timed', kind: 'inside', anchor: 'progress-timed', parent: 'progress', name: 'Timed Skills', group: G.main, go: { tab: 'progress' },
     words: ['timed skills', 'draw time', 'draws', 'reloads', 'splits', 'transitions', 'par time', 'par drills', 'timer', 'best times', 'cold', 'personal records', 'prs', 'fastest'],
     phone: 'tab bar → Progress → Timed Skills', desktop: 'sidebar → Progress → Timed Skills', landing: 'Progress' },
-  { id: 'progress-drill-history', kind: 'inside', parent: 'progress', name: 'Drill History', group: G.main, go: { tab: 'progress' },
+  { id: 'progress-drill-history', kind: 'inside', anchor: 'progress-drill-history', parent: 'progress', name: 'Drill History', group: G.main, go: { tab: 'progress' },
     words: ['drill history', 'history of a drill', 'one drill over time', 'bill drill history', 'how a drill is trending', 'measured', 'drill trend'],
     phone: 'tab bar → Progress → Personal Records → tap a drill', desktop: 'sidebar → Progress → Personal Records → click a drill', landing: 'Progress' },
-  { id: 'progress-skills-check', kind: 'inside', parent: 'progress', name: 'Skills Check & Rating trends', group: G.main, go: { tab: 'progress' },
+  { id: 'progress-skills-check', kind: 'inside', anchor: 'progress-skills-check', parent: 'progress', name: 'Skills Check & Rating trends', group: G.main, go: { tab: 'progress' },
     words: ['skills check', 'rate yourself', 'self rating', 'ratings', 'rating trends', 'assessment', 'how i rate', 'eight areas', 'self assessment'],
     phone: 'tab bar → Progress → Skills Check', desktop: 'sidebar → Progress → Skills Check', landing: 'Progress' },
-  { id: 'progress-trends', kind: 'inside', parent: 'progress', name: 'Trends (rounds, reps, dry : live)', group: G.main, go: { tab: 'progress' },
+  { id: 'progress-trends', kind: 'inside', anchor: 'progress-trends', parent: 'progress', name: 'Trends (rounds, reps, dry : live)', group: G.main, go: { tab: 'progress' },
     words: ['trends', 'rounds per month', 'rounds fired', 'round count over time', 'dry to live', 'dry fire ratio', 'malfunctions per 1000', 'stoppage rate', 'reps'],
     phone: 'tab bar → Progress → Trends', desktop: 'sidebar → Progress → Trends', landing: 'Progress' },
-  { id: 'progress-accuracy', kind: 'inside', parent: 'progress', name: 'Accuracy across matches', group: G.main, go: { tab: 'progress' },
+  { id: 'progress-accuracy', kind: 'inside', anchor: 'progress-accuracy', parent: 'progress', name: 'Accuracy across matches', group: G.main, go: { tab: 'progress' },
     words: ['accuracy', 'points kept', 'match accuracy', 'hits', 'alphas', 'accuracy trend', 'points percentage'],
     phone: 'tab bar → Progress → Accuracy across matches', desktop: 'sidebar → Progress → Accuracy across matches', landing: 'Progress' },
-  { id: 'compete-classification', kind: 'inside', parent: 'compete', name: 'Classification (your class)', group: G.main, go: { tab: 'compete' },
+  { id: 'compete-classification', kind: 'inside', anchor: 'compete-classification', parent: 'compete', name: 'Classification (your class)', group: G.main, go: { tab: 'compete' },
     words: ['classification', 'my class', 'class', 'classifiers', 'classifier scores', 'best 6 of 8', 'unclassified', 'a class', 'b class', 'c class', 'd class', 'grand master', 'division', 'classification grid', 'ladder', 'how close to next class'],
     phone: 'tab bar → Compete → Classification', desktop: 'sidebar → Compete → Classification', landing: 'Compete' },
   { id: 'compete-log-classifier', kind: 'inside', parent: 'compete', name: 'Log a classifier', group: G.main, go: { view: { kind: 'classifier-form' } },
@@ -138,10 +143,10 @@ export const FIND_INDEX: FindEntry[] = [
   { id: 'compete-uspsa-import', kind: 'inside', parent: 'compete', name: 'Import USPSA classifier records', group: G.main, go: { view: { kind: 'uspsa-import' } },
     words: ['uspsa import', 'import classifiers', 'classifier records', 'member number', 'uspsa records', 'import my classification'],
     phone: 'tab bar → Compete → Import → USPSA', desktop: 'sidebar → Compete → Import → USPSA', landing: 'Import USPSA Classifiers' },
-  { id: 'home-attention', kind: 'inside', parent: 'home', name: 'Needs Attention (nudges & reminders due)', group: G.main, go: { tab: 'home' },
+  { id: 'home-attention', kind: 'inside', anchor: 'home-attention', parent: 'home', name: 'Needs Attention (nudges & reminders due)', group: G.main, go: { tab: 'home' },
     words: ['needs attention', 'nudge', 'nudges', 'what needs doing', 'overdue', 'due', 'clean magazines', 'reminders due', 'battery due', 'alerts'],
     phone: 'tab bar → Home → Needs Attention', desktop: 'sidebar → Home → Needs Attention', landing: 'FirearmLog' },
-  { id: 'home-status', kind: 'inside', parent: 'home', name: 'Firearm Status', group: G.main, go: { tab: 'home' },
+  { id: 'home-status', kind: 'inside', anchor: 'home-status', parent: 'home', name: 'Firearm Status', group: G.main, go: { tab: 'home' },
     words: ['firearm status', 'gun status', 'rounds since cleaning', 'when did i last clean', 'which gun needs cleaning', 'status'],
     phone: 'tab bar → Home → Firearm Status', desktop: 'sidebar → Home → Firearm Status', landing: 'FirearmLog' },
 
@@ -174,7 +179,7 @@ export const FIND_INDEX: FindEntry[] = [
     phone: 'More → Drills → Steel Challenge tempo trainer', desktop: 'sidebar → Training → Drills → Steel Challenge tempo trainer', landing: 'Tempo' },
   { id: 'numbers', kind: 'screen', name: 'How the numbers work', short: 'The numbers', group: G.training, go: { view: { kind: 'numbers' } }, icon: 'info', also: [],
     words: ['the numbers', 'how the numbers work', 'how is this calculated', 'hit factor explained', 'what does this mean', 'formulas', 'wiki', 'explain', 'definitions', 'how classification works'],
-    phone: 'More → The numbers', desktop: 'sidebar → Training → The numbers, or the Help menu', landing: 'How the numbers work' },
+    phone: 'More → How the numbers work', desktop: 'sidebar → Training → The numbers, or the Help menu', landing: 'How the numbers work' },
 
   // ── Records ───────────────────────────────────────────────────────────────
   { id: 'maintenance', kind: 'screen', name: 'Gun Maintenance', group: G.records, go: { view: { kind: 'maintenance' } }, icon: 'maintenance', also: [],
@@ -191,7 +196,7 @@ export const FIND_INDEX: FindEntry[] = [
     phone: 'More → Costs & Purchases', desktop: 'sidebar → Records → Costs & Purchases', landing: 'Costs & Purchases' },
   { id: 'costs-purchase', kind: 'inside', parent: 'costs', name: 'Log a purchase (gear, fees, parts)', group: G.records, go: { view: { kind: 'purchase-form' } },
     words: ['log a purchase', 'add purchase', 'buy', 'bought', 'i bought', 'new purchase', 'gear purchase', 'range fee', 'match fee', 'holster', 'belt', 'bought a gun', 'firearm purchase', 'expense'],
-    phone: 'More → Costs & Purchases → + Purchase', desktop: 'sidebar → Records → Costs & Purchases → + Purchase', landing: 'Add Purchase' },
+    phone: 'More → Costs & Purchases → + Add Purchase', desktop: 'sidebar → Records → Costs & Purchases → + Add Purchase', landing: 'Add Purchase' },
   { id: 'reports', kind: 'screen', name: 'Reports', group: G.records, go: { view: { kind: 'reports' } }, icon: 'reports', also: [],
     words: ['reports', 'report', 'print', 'printable', 'pdf', 'save as pdf', 'round count report', 'costs report', 'competition season', 'training summary', 'maintenance history', 'insurance inventory', 'insurance', 'parts report', 'session report'],
     phone: 'More → Reports', desktop: "sidebar → Records → Reports, or the menu bar's Reports menu", landing: 'Reports' },
@@ -206,7 +211,7 @@ export const FIND_INDEX: FindEntry[] = [
   { id: 'settings', kind: 'screen', name: 'Settings', group: G.app, go: { view: { kind: 'settings' } }, icon: 'settings', also: [], sub: 'Coaching remarks, who you are, Manage lists',
     words: ['settings', 'preferences', 'options', 'who you are', 'my name', 'member number', 'uspsa number', 'idpa number', 'coaching remarks', 'coaching', 'turn off coaching', 'clear all data', 'delete everything', 'start over'],
     phone: 'More → Settings', desktop: 'sidebar → App & Data → Settings, or ⌘,', landing: 'Settings' },
-  { id: 'settings-license', kind: 'inside', parent: 'settings', name: 'Your license (add or remove)', group: G.app, go: { view: { kind: 'settings' } },
+  { id: 'settings-license', kind: 'inside', anchor: 'settings-license', parent: 'settings', name: 'Your license (add or remove)', group: G.app, go: { view: { kind: 'settings' } },
     words: ['license', 'licence', 'your license', 'unlock', 'purchase', 'buy', 'paid', 'pay', 'upgrade', 'activate', 'paste license', 'free sessions', 'live-fire sessions used', 'founding member'],
     phone: 'More → Settings → Your license', desktop: 'sidebar → App & Data → Settings → Your license', landing: 'Settings' },
   { id: 'manage-lists', kind: 'inside', parent: 'settings', name: 'Manage lists (places, brands, vendors)', group: G.app, go: { view: { kind: 'manage-lists' } },
@@ -215,7 +220,7 @@ export const FIND_INDEX: FindEntry[] = [
   { id: 'sync', kind: 'screen', name: 'Sync & Backup', group: G.app, go: { view: { kind: 'sync' } }, icon: 'sync', also: [],
     words: ['sync', 'backup', 'back up', 'save to file', 'load from file', 'flog', 'phone to computer', 'move my log', 'transfer', 'icloud', 'files app', 'restore a backup', 'copy my log', 'last backup'],
     phone: 'More → Sync & Backup', desktop: 'sidebar → App & Data → Sync & Backup', landing: 'Sync & Backup' },
-  { id: 'sync-compress', kind: 'inside', parent: 'sync', name: 'Compress Photos (free up space)', group: G.app, go: { view: { kind: 'sync' } },
+  { id: 'sync-compress', kind: 'inside', anchor: 'sync-compress', parent: 'sync', name: 'Compress Photos (free up space)', group: G.app, go: { view: { kind: 'sync' } },
     words: ['compress photos', 'free up space', 'photos too big', 'shrink photos', 'storage', 'backup too large', 'file size', 'space', 'videos too big'],
     phone: 'More → Sync & Backup → Compress Photos', desktop: 'sidebar → App & Data → Sync & Backup → Compress Photos', landing: 'Sync & Backup' },
   { id: 'export-csv', kind: 'screen', name: 'Export as CSV', group: G.app, go: { view: { kind: 'export-csv' } }, icon: 'reports', also: [],
@@ -227,7 +232,7 @@ export const FIND_INDEX: FindEntry[] = [
   { id: 'your-data', kind: 'screen', name: 'Your Data', group: G.app, go: { view: { kind: 'your-data' } }, icon: 'shield', also: [], when: () => telemetryState().wired,
     words: ['your data', 'privacy', 'what is collected', 'usage stats', 'crash reports', 'opt out', 'compare with shooters like you', 'anonymous'],
     phone: 'More → Your Data', desktop: 'sidebar → App & Data → Your Data', landing: 'Your Data' },
-  { id: 'help-feedback', kind: 'inside', parent: 'help', name: 'Send Feedback', group: G.app, go: { view: { kind: 'help' } },
+  { id: 'help-feedback', kind: 'inside', anchor: 'help-feedback', parent: 'help', name: 'Send Feedback', group: G.app, go: { view: { kind: 'help' } },
     words: ['send feedback', 'feedback', 'support', 'email support', 'contact', 'contact us', 'report a bug', 'report a problem', 'something broken', 'something missing', 'get help', 'email the developer'],
     phone: 'More → Tour & Setup → Send Feedback', desktop: 'sidebar → App & Data → Tour & Setup → Send Feedback', landing: 'Tour & Setup' },
 ];

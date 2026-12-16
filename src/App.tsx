@@ -59,8 +59,9 @@ export function App() {
   // (push, below); setTabState is the single writer that keeps both in step.
   const tabRef = useRef<TabId>('home');
   const setTabState = (t: TabId) => { tabRef.current = t; setTabStateRaw(t); };
-  // True while the screen on top is an existing session opened straight from
-  // the Log list (decision 104). A ref for the same reason as viewRef: the
+  // True while the screen on top is an existing session opened while the Log
+  // tab itself was showing: from its list, its calendar or the computer's menu
+  // bar (decision 104). A ref for the same reason as viewRef: the
   // popstate handler is registered once and must read the current value.
   const fromLogListRef = useRef(false);
   const [view, setViewState] = useState<View | null>(null);
@@ -162,7 +163,7 @@ export function App() {
   // Decision 104: just before a screen is opened on top of the current one,
   // the current history entry is told how far down the page was scrolled, so
   // Back / Cancel can return to that place (see onPop and ui/scrollReturn.ts).
-  // fromLogList marks an existing session opened while the Log tab itself was
+  // "fromLogList" (the name is older than its reach) marks an existing session opened while the Log tab itself was
   // showing (from its list, its calendar, or the computer's menu bar); saving
   // that edit pops back to the same place in the Log (session-form's onSaved,
   // below) instead of jumping to the top of the Log.
@@ -215,6 +216,9 @@ export function App() {
       }
       const st = e.state as HistoryEntryState<View> | null;
       const v = st?.view ?? null;
+      // Was a screen on top a moment ago? Read before setView changes it.
+      const leftAScreen = viewRef.current !== null;
+
       // (F11: the retired Import screen's history special-case is gone with
       // its view kind — a stale history entry with an unknown kind simply
       // falls through the route chain and renders the active tab. Safe.)
@@ -226,8 +230,16 @@ export function App() {
       // same tab is showing: tabs are not in browser history, so Back can
       // reach the entry Home was left on while the Log is the tab on screen,
       // and Home's position means nothing there.
-      const saved = typeof st?.scrollY === 'number' && (v !== null || st.scrollTab === tabRef.current)
+      // And it is used only when this pop is a RETURN from a screen that was on
+      // top. A pop between two entries that both show a bare tab (the spare
+      // entry a tab tap leaves behind after a save or a delete) changes nothing
+      // on screen, and must not move the page either.
+      const saved = typeof st?.scrollY === 'number'
+        && (v !== null || (leftAScreen && st.scrollTab === tabRef.current))
         ? st.scrollY : null;
+      // A pop between two bare-tab entries changes nothing on screen, so it
+      // moves nothing either: not to an old place, and not to the top.
+      if (v === null && !leftAScreen) { cancelScrollReturn(); return; }
       // The numbers guide scrolls itself to a section it was opened on; with
       // no position of our own to restore, leave that alone (browser Forward).
       if (saved === null && v?.kind === 'numbers' && v.section) { cancelScrollReturn(); return; }

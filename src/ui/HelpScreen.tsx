@@ -178,7 +178,7 @@ function buildFullTour(isDesktop: boolean): TourStep[] {
     },
     {
       title: 'Sync — phone & desktop',
-      body: `Sync (under ${at('Sync & Backup')}) moves a single file between your devices through iCloud Drive or the Files app. Save to the file from the device you just used, then load it on the other one. The app tells you plainly when one copy is newer, and once a save finishes it shows the file's size right there, with the video part shown separately when there is any. After you load a file, the card says when you loaded it and when that backup was made. If any of your photos are still full size, a Compress Photos card appears on that same screen offering to make smaller copies of them. ${at('Export as CSV')} saves your sessions, drill results, timed skills, guns, ammunition, costs and more as files you can open in Numbers, Excel or Google Sheets, or hand to another program. Each one saves separately, and the screen lists what it can do. A CSV holds numbers and words, so it is not a backup: Save to File is. ${at('Import from CSV')} goes the other way: pick a spreadsheet or another app's export, say which of your columns holds the date, the gun and the round count, see exactly what would be added, and take the whole import back out afterwards if it is not what you wanted.`,
+      body: `Sync (under ${at('Sync & Backup')}) moves a single file between your devices through iCloud Drive or the Files app. Save to the file from the device you just used, then load it on the other one. The app tells you plainly when one copy is newer, and once a save finishes it shows the file's size right there, with the video part shown separately when there is any. After you load a file, the card says when you loaded it and when that backup was made. A Compress Photos card on that same screen is where you make smaller copies of any photos that are still full size. ${at('Export as CSV')} saves your sessions, drill results, timed skills, guns, ammunition, costs and more as files you can open in Numbers, Excel or Google Sheets, or hand to another program. Each one saves separately, and the screen lists what it can do. A CSV holds numbers and words, so it is not a backup: Save to File is. ${at('Import from CSV')} goes the other way: pick a spreadsheet or another app's export, say which of your columns holds the date, the gun and the round count, see exactly what would be added, and take the whole import back out afterwards if it is not what you wanted.`,
     },
     {
       title: 'Settings',
@@ -230,7 +230,7 @@ function visibleGroups(query: string): { label: FindGroupLabel; entries: FindEnt
 function FindRowLine({ entry, open, onGoTab }: { entry: FindEntry; open: (v: View) => void; onGoTab: (t: TabId) => void }) {
   return (
     <button className="row-tap" data-find-id={entry.id} aria-describedby={`find-index-sub-${entry.id}`}
-      onClick={() => goToFindTarget(entry.go, open, onGoTab)}>
+      onClick={() => goToFindTarget(entry, open, onGoTab)}>
       <span className="label">
         {entry.name}
         {/* L6: the one-line description FIND_INDEX carries for a few screens
@@ -345,7 +345,7 @@ export function HelpScreen({ onBack, open, onGoTab, initialTour, onDemoLoaded }:
         </div>
       </div>
 
-      <div className="card">
+      <div className="card" data-find-anchor="help-index">
         <h2>Where do I find…</h2>
         <FindBox query={findQ} onChange={setFindQ} resultCount={findResultCount} label="Find in this index" />
         <p className="report-note" style={{ marginBottom: 10 }}>
@@ -398,7 +398,7 @@ export function HelpScreen({ onBack, open, onGoTab, initialTour, onDemoLoaded }:
           with no PWA-specific handling for exactly the same reason. Needs
           Michael's iPhone tap test to confirm Mail opens as expected from the
           installed app. */}
-      <div className="card">
+      <div className="card" data-find-anchor="help-feedback">
         <h2>Send Feedback</h2>
         <p className="report-note" style={{ marginBottom: 10 }}>
           Something broken, or something missing? Write to support@firearmlog.com.

@@ -4,12 +4,14 @@
 // existing components — no behavior change, only where they live.
 //
 // 27 Aug 2026 (Michael's decision of the 25th): "Free Up Space" no longer has a
-// screen or a menu row. Compress Photos is a card inside Sync & Backup that
-// shows itself only when some photo is still full size. The two belong together
-// — the card tells you to Save to File before running it, and Save to File is
-// now the card directly above. (F11, session 55: the orphaned
-// ImportScreen was removed — the migration importer library in lib/import/
-// stays forever, per rules 5/46, but it has no user-facing surface.)
+// screen or a menu row. Compress Photos is a card inside Sync & Backup. The two
+// belong together — the card tells you to Save to File before running it, and
+// Save to File is now the card directly above. (15 Dec 2026: the card always
+// shows; with no photo larger than its limit it says there is nothing to
+// compress, so the Find result for it always lands on something.) (F11,
+// session 55: the orphaned ImportScreen was removed — the migration importer
+// library in lib/import/ stays forever, per rules 5/46, but it has no
+// user-facing surface.)
 import { Navbar } from './Navbar.tsx';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -39,6 +41,9 @@ function ScreenShell({ title, onBack, children }: {
 }
 
 export function SyncScreen({ onBack, onImported }: { onBack: () => void; onImported: () => void }) {
+  // Counts finished loads on this screen. The screen is not remounted by one
+  // (App only bumps its own refreshKey), so the photo card is told to look again.
+  const [loads, setLoads] = useState(0);
   return (
     <ScreenShell title="Sync & Backup" onBack={onBack}>
       <SyncCard
@@ -46,12 +51,13 @@ export function SyncScreen({ onBack, onImported }: { onBack: () => void; onImpor
            a cached photo URL could keep showing PRE-restore bytes for a reused
            id. Clearing here (the safe-zone caller) frees the old URLs; screens
            rebuild them on demand from the restored records. */
-        onPulled={() => { clearMediaUrlCache(); onImported(); }}
+        onPulled={() => { clearMediaUrlCache(); setLoads((n) => n + 1); onImported(); }}
         onBackedUp={onImported} />
       {/* Below Save to File on purpose: the card's own copy says to back up
-          first, and this is the order that makes that sentence true. It renders
-          nothing at all unless a photo is still full size. */}
-      <PhotoCleanupCard />
+          first, and this is the order that makes that sentence true. With no
+          photo still full size it shows its heading and a one-line "nothing to
+          compress" instead of a button. */}
+      <PhotoCleanupCard rescanKey={loads} />
     </ScreenShell>
   );
 }
