@@ -2,12 +2,14 @@
 # Runs on every push and pull request. Drives the real app in a headless
 # browser to prove the UI is wired up, complementing the unit tests in deploy.yml.
 #
-# Sharded 5 ways (finding H-6): the full suite (both projects) on
+# Sharded 6 ways (finding H-6): the full suite (both projects) on
 # one runner had grown to/over the 25-minute ceiling. Each shard now runs a
-# fifth of the suite (both desktop and mobile projects, since Playwright's
+# sixth of the suite (both desktop and mobile projects, since Playwright's
 # --shard splits across ALL selected projects) with its own 15-minute budget.
 # It went from four shards to five on 14 Dec 2026, because each shard had
-# reached about 13 of its 15 minutes.
+# reached about 13 of its 15 minutes, and from five to six on 16 Dec 2026,
+# when one shard read 13.2 minutes with the other four near 10.6 (the
+# 13-minute tripwire: read the durations after every push).
 # workers stays 1 in CI (unchanged in playwright.config.ts) so each shard's
 # run is still deterministic — only the number of parallel runners changed.
 name: E2E
@@ -25,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
 
@@ -41,7 +43,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run E2E tests
-        run: npm run e2e -- --shard=${{ matrix.shard }}/5
+        run: npm run e2e -- --shard=${{ matrix.shard }}/6
 
       - name: Upload report on failure
         if: failure()
@@ -52,7 +54,7 @@ jobs:
           retention-days: 7
 
   # Branch protection needs one check name that summarizes the whole matrix
-  # (a matrix job reports as N separate checks, "e2e (1)".."e2e (5)", which
+  # (a matrix job reports as N separate checks, "e2e (1)".."e2e (6)", which
   # is brittle if the shard count ever changes) — this aggregates them.
   e2e-required:
     name: e2e (all shards)
