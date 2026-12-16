@@ -122,8 +122,8 @@ export function RemindersScreen({ refreshKey, onBack, open }: {
       ) : (
         <>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="button" style={{ flex: 1 }} onClick={() => openForm()}>+ Add reminder</button>
-            <button className="button secondary" style={{ flex: 1 }} onClick={() => setPicking(true)}>Common reminders</button>
+            <button className="button" style={{ flex: 1 }} onClick={() => setPicking(true)}>Common reminders</button>
+            <button className="button secondary" style={{ flex: 1 }} onClick={() => openForm()}>+ Add reminder</button>
           </div>
 
           {activeCount === 0 && done.length > 0 && (
@@ -622,7 +622,7 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
         </label>
       </div>
 
-      <button className="button" onClick={() => void save()}>{editing ? 'Save changes' : 'Save reminder'}</button>
+      <button className="button" onClick={() => void save()}>Save</button>
 
       {editing && !paused && linkedOptic && (
         <p className="report-note" style={{ marginTop: 8 }}>

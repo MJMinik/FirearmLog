@@ -2020,7 +2020,7 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
       </div>
 
       <button className="button" disabled={saving} onClick={() => void save()}>
-        {saving ? 'Saving…' : converting ? 'Log Session' : editing ? 'Save changes' : 'Save session'}
+        {saving ? 'Saving…' : 'Save'}
       </button>
 
       {editing && original && (

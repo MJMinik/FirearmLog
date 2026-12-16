@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoSection } from './helpers';
+import { seedDemo, gotoSection, bottomSave } from './helpers';
 
 // The bug this file guards against: on the installed iOS PWA, a plain
 // <a href="blob:..."> click NAVIGATED the webview to the blob URL (blank white
@@ -44,7 +44,7 @@ test('Add to Calendar still downloads a .ics on desktop', async ({ page }) => {
   const d = new Date(); d.setDate(d.getDate() + 30);
   const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   await main.getByLabel('Due date').fill(iso);
-  await main.getByRole('button', { name: 'Save reminder', exact: true }).click();
+  await bottomSave(main).click();
   await expect(main.getByRole('heading', { name: 'Reminders' }).first()).toBeVisible();
 
   await main.getByText('Delivery test').click();

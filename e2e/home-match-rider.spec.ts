@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 
 // MATCHES RIDE BESIDE THE SESSION COUNT (Michael, 27 Aug 2026).
 //
@@ -43,7 +43,7 @@ test('logging a match adds to the match rider and leaves the session count alone
   await gotoTab(page, 'Compete');
   await page.getByRole('button', { name: '+ Log Match' }).click();
   await page.getByLabel('What this match is called').fill(`E2E Rider Match ${Date.now()}`);
-  await page.getByRole('button', { name: 'Save match' }).click();
+  await bottomSave(page).click();
 
   await gotoTab(page, 'Home');
   await expect
@@ -157,7 +157,7 @@ for (const width of [320, 390, 1440]) {
       await gotoTab(page, 'Compete');
       await page.getByRole('button', { name: '+ Log Match' }).click();
       await page.getByLabel('What this match is called').fill(`E2E Layout ${Date.now()}`);
-      await page.getByRole('button', { name: 'Save match' }).click();
+      await bottomSave(page).click();
       await gotoTab(page, 'Home');
       await expect
         .poll(async () => (await riderBoxes(page)).length, { timeout: 10_000 })
@@ -233,7 +233,7 @@ test('when the riders cannot share a row, the second lines up under the first', 
   await gotoTab(page, 'Compete');
   await page.getByRole('button', { name: '+ Log Match' }).click();
   await page.getByLabel('What this match is called').fill(`E2E Wrap ${Date.now()}`);
-  await page.getByRole('button', { name: 'Save match' }).click();
+  await bottomSave(page).click();
   await gotoTab(page, 'Home');
   await expect.poll(async () => (await riderBoxes(page)).length, { timeout: 10_000 }).toBe(2);
 

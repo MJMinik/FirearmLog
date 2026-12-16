@@ -3,7 +3,7 @@
 // the danger-flows pattern (a refusal writes NOTHING, proven by reload) for
 // every way a paste can go wrong.
 import { test, expect, type Page } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 import {
   GUNCRAFT_2026_08_02_STAGE1_REVIEW, GUNCRAFT_2026_08_02_STAGE1_COMBINED,
 } from '../tests/fixtures/stageScoresGuncraft-2026-08-02.ts';
@@ -53,7 +53,7 @@ async function logUspsaMatch(page: Page, name: string, stageCount: number): Prom
   await main.locator('#match-gun-select').selectOption({ index: 1 });
   const addStage = main.getByRole('button', { name: '+ Add Stage' });
   for (let i = 0; i < stageCount; i++) await addStage.click();
-  await main.getByRole('button', { name: 'Save match' }).click();
+  await bottomSave(main).click();
   await expect(main.getByRole('heading', { name, level: 1 })).toBeVisible();
 }
 
@@ -210,7 +210,7 @@ test.describe('Stage scores importer (pass 2)', () => {
     await main.getByLabel('Match type').selectOption({ label: 'Steel Challenge' });
     await main.locator('#match-gun-select').selectOption({ index: 1 });
     await main.getByRole('button', { name: '+ Add Stage' }).click();
-    await main.getByRole('button', { name: 'Save match' }).click();
+    await bottomSave(main).click();
     await expect(main.getByRole('heading', { name: 'Stage Scores Steel Gate Test', level: 1 })).toBeVisible();
 
     await expect(main.getByRole('button', { name: /Add stage scores/ })).toHaveCount(0);
@@ -236,7 +236,7 @@ test.describe('Stage scores importer (pass 2)', () => {
     await block.getByLabel('Time (s)').fill('5');
     await block.getByRole('button', { name: /Add hit breakdown/ }).click();
     await block.getByLabel('Alphas (A)', { exact: true }).fill('10');
-    await main.getByRole('button', { name: 'Save match' }).click();
+    await bottomSave(main).click();
     await expect(main.getByRole('heading', { name: 'Stage Scores Filled Gate Test', level: 1 })).toBeVisible();
 
     await expect(main.getByRole('button', { name: /Add stage scores/ })).toBeVisible();
@@ -269,7 +269,7 @@ test.describe('Stage scores importer (pass 2)', () => {
     await blocks.nth(2).getByRole('button', { name: /Add hit breakdown/ }).click();
     await blocks.nth(2).getByLabel('Alphas (A)', { exact: true }).fill('10');
 
-    await main.getByRole('button', { name: 'Save match' }).click();
+    await bottomSave(main).click();
     await expect(main.getByRole('heading', { name: 'Stage Scores Third Label Test', level: 1 })).toBeVisible();
 
     // The entry gate shows. (Session 134: it now shows on every USPSA match

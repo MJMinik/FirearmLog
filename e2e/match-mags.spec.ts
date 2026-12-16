@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page, Locator } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection, barCancel } from './helpers';
+import { seedDemo, gotoTab, gotoSection, barCancel, topSave } from './helpers';
 
 // Magazines in competitions (spec: vault "Magazines in competitions", 17 Aug
 // 2026, session 124). MatchMagPicker.tsx is the shared "Mags" disclosure that
@@ -58,7 +58,7 @@ async function startNewMatch(page: Page, name: string, gun: string = GUN): Promi
  *  "Save changes") on both Log Match and Edit Match, so one helper covers
  *  both without caring which screen it's on. Mirrors edit-match-picker.spec.ts. */
 async function clickSave(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await topSave(page).click();
 }
 
 /** From a match's detail screen, open it for editing. */
@@ -676,7 +676,7 @@ test.describe('Magazines in competitions: the match form', () => {
     // Un-pickable cleanly: tapping the ghost row removes it, no crash.
     await page.locator('button.gun-toggle', { hasText: 'Deleted magazine' }).click();
     await expect(page.getByText('Deleted magazine')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await topSave(page).click();
     await expect(page.getByRole('heading', { name: 'Ghost Mag Match' })).toBeVisible();
     expect(errors, 'removing a ghost mag must not throw').toEqual([]);
   });

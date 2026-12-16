@@ -9,7 +9,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { seedDemo, gotoSection } from './helpers';
+import { seedDemo, gotoSection, bottomSave } from './helpers';
 import { buildFlog } from '../src/lib/flog.ts';
 import { STORE_NAMES } from '../src/lib/db.ts';
 
@@ -23,7 +23,7 @@ async function addDateReminder(page: Page, title: string): Promise<void> {
   d.setDate(d.getDate() + 20);
   const due = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   await main.getByLabel('Due date').fill(due);
-  await main.getByRole('button', { name: 'Save reminder' }).click();
+  await bottomSave(main).click();
   await expect(main.getByRole('heading', { name: 'Reminders' }).first()).toBeVisible();
 }
 

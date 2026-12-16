@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { seedDemo, gotoSection, gotoTab } from './helpers';
+import { seedDemo, gotoSection, gotoTab, bottomSave } from './helpers';
 
 // "Gun & gear cost per gun" (Aug 2026): a second mode on the Costs & Purchases
 // per-gun card that answers "what has owning and feeding this gun cost me" —
@@ -45,7 +45,7 @@ test.describe('Gun & gear cost per gun', () => {
     await page.getByRole('textbox', { name: 'What this Gun is called' }).fill(gunName);
     await page.getByRole('button', { name: 'More details' }).click();
     await page.getByLabel('What you paid').fill('500');
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
     await expect(page.getByText(gunName)).toBeVisible();
 
     await gotoSection(page, 'Costs & Purchases');
@@ -121,7 +121,7 @@ test.describe('Gun & gear cost per gun', () => {
     await page.getByRole('button', { name: '+ Add Gun' }).click();
     const gunName = `E2E Doomed Gun ${Date.now()}`;
     await page.getByRole('textbox', { name: 'What this Gun is called' }).fill(gunName);
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
     await expect(page.getByText(gunName)).toBeVisible();
 
     // A gear purchase pointing at it.
@@ -130,7 +130,7 @@ test.describe('Gun & gear cost per gun', () => {
     await page.getByLabel('Item').fill('E2E doomed holster');
     await page.getByLabel('Cost ($)').fill('75');
     await page.getByLabel('For which gun').selectOption({ label: gunName });
-    await page.getByRole('button', { name: 'Save purchase' }).click();
+    await bottomSave(page).click();
     await expect(page.getByText('E2E doomed holster')).toBeVisible();
 
     // Proof the link is real before we destroy the gun: gun & gear mode carries it.
@@ -190,7 +190,7 @@ test.describe('Gun & gear cost per gun', () => {
     await page.getByLabel('Category').selectOption('Firearm');
     await expect(page.getByLabel('For which gun')).toBeVisible();
     await expect(page.getByLabel('For which gun')).toHaveValue(chosen);
-    await page.getByRole('button', { name: 'Save purchase' }).click();
+    await bottomSave(page).click();
 
     // And it survived the write, not just the render.
     await page.getByText('E2E category move').click();
@@ -212,7 +212,7 @@ test.describe('Gun & gear cost per gun', () => {
     // disappears, and the link it held must not survive to disk.
     await page.getByLabel('Category').selectOption('Travel');
     await expect(page.getByLabel('For which gun')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Save purchase' }).click();
+    await bottomSave(page).click();
 
     // Re-open the saved purchase and switch back to a linkable category: if
     // the old link had survived, it would show up selected here.

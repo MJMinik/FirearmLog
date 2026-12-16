@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 
 // T3-6a (July 23 2026): USPSA's Minor-only divisions -- Production, Carry Optics,
 // Limited Optics, and PCC -- can't actually be scored Major, so the match form
@@ -116,7 +116,7 @@ test.describe('Power factor guardrail (T3-6a)', () => {
     await page.getByLabel('What this match is called').fill('Open Major Test');
     await page.locator('select', { has: page.locator('option', { hasText: 'Single Stack' }) }).selectOption('Open');
     await page.getByRole('button', { name: 'Major', exact: true }).click();
-    await page.getByRole('button', { name: 'Save match' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'Open Major Test' })).toBeVisible();
 
     // Re-open for edit: Open/Major is untouched (Open is never Minor-only).
@@ -150,7 +150,7 @@ test.describe('Power factor guardrail (T3-6a)', () => {
 
     // Saving persists the corrected Minor -- read the record back from IndexedDB
     // itself, not just what the UI renders.
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'Legacy CO Major' })).toBeVisible();
     await expect(async () => {
       expect(await readMatchPowerFactor(page, 'legacy-major-co')).toBe('Minor');
@@ -190,7 +190,7 @@ test.describe('Power factor short codes (power-factor-codes fix)', () => {
     // Saving without touching the control leaves the stored short code exactly
     // as it was -- nothing is written on load, and an untouched field is never
     // silently rewritten to the full word.
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'Legacy Maj Open' })).toBeVisible();
     await expect(async () => {
       expect(await readMatchPowerFactor(page, 'legacy-maj-open')).toBe('Maj');
@@ -225,7 +225,7 @@ test.describe('Power factor short codes (power-factor-codes fix)', () => {
 
     // Saving untouched must leave the exact short code on disk -- 'Min', not
     // a silently "corrected" 'Minor'.
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'Legacy Min Carry Optics' })).toBeVisible();
     await expect(async () => {
       expect(await readMatchPowerFactor(page, 'legacy-min-co')).toBe('Min');
@@ -262,7 +262,7 @@ test.describe('Power factor short codes (power-factor-codes fix)', () => {
     const minor = page.getByRole('button', { name: 'Minor', exact: true });
     await expect(minor).toHaveAttribute('aria-pressed', 'true');
 
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'Legacy Steel To USPSA' })).toBeVisible();
     await expect(async () => {
       expect(await readMatchPowerFactor(page, 'legacy-steel-to-uspsa')).toBe('Minor');
@@ -292,7 +292,7 @@ test.describe('Power factor short codes (power-factor-codes fix)', () => {
     // used to default the empty field to 'Minor' on load and write that back
     // on Save. It must still be '' after this save.
     await page.getByLabel('What this match is called').fill('Legacy Steel Blank PF Renamed');
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'Legacy Steel Blank PF Renamed' })).toBeVisible();
     await expect(async () => {
       expect(await readMatchPowerFactor(page, 'legacy-steel-blank-pf')).toBe('');

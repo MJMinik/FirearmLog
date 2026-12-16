@@ -327,7 +327,7 @@ export function PartForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
       </div>
-      <button className="button" onClick={() => void save()}>{original ? 'Save changes' : 'Add Part'}</button>
+      <button className="button" onClick={() => void save()}>Save</button>
       {original && (
         <div className="form-delete-group">
           <button className="button danger" onClick={() => setConfirming(true)}>Delete Part</button>

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection, barCancel } from './helpers';
+import { seedDemo, gotoTab, gotoSection, barCancel, bottomSave, topSave } from './helpers';
 
 // Magazine parts (spec v4, 30 Nov 2026): a page for each magazine, a parts
 // change form (one magazine or a batch), the neutral "Recommended" word at an
@@ -152,7 +152,7 @@ async function logMatch(page: Page, name: string, rounds: string, magLabels: str
   const section = page.locator('.session-mags');
   await section.locator('.checklist-disclosure').click();
   for (const l of magLabels) await section.locator('button.gun-toggle', { hasText: l }).click();
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await topSave(page).click();
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
 }
 
@@ -196,7 +196,7 @@ test.describe('Magazine page and the parts change form', () => {
     await expect(others).toHaveAttribute('aria-expanded', 'true');
     await expect(magToggle(page, 'DR9-2')).toHaveAttribute('aria-pressed', 'false');
     // No part chosen yet: saving says so and writes nothing.
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('alert')).toContainText('Pick the part that was replaced.');
     await choosePart(page, 'Spring');
     await page.getByLabel('Brand').fill('Wolff');
@@ -204,7 +204,7 @@ test.describe('Magazine page and the parts change form', () => {
     await page.getByLabel('Why it was replaced').selectOption({ label: 'Changed the setup' });
     await expect(page.getByText('Leave blank if you already logged this purchase.')).toBeVisible();
     await page.getByLabel('Cost each (optional)').fill('9.50');
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
 
     await expect(page.getByRole('heading', { name: 'DR9-3', exact: true })).toBeVisible();
     const history = main(page).locator('.card', { has: page.getByRole('heading', { name: 'History' }) });
@@ -229,7 +229,7 @@ test.describe('Magazine page and the parts change form', () => {
       await expect(magToggle(page, l)).toHaveAttribute('aria-pressed', 'true');
     }
     await magToggle(page, 'DR9-4').click();
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(listHeading(page)).toBeVisible();
 
     await expect.poll(async () => (await idbAll<{ partHistory?: unknown[] }>(page, 'magazines')).filter((m) => m.partHistory).length).toBe(3);
@@ -266,11 +266,11 @@ test.describe('Magazine page and the parts change form', () => {
     await page.getByRole('button', { name: 'Use my own count' }).click();
     await page.getByLabel('Rounds at replacement, P01').fill('1000');
     // P02's box is empty: refused, nothing written.
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('alert')).toContainText('P02');
     expect((await idbAll<{ partHistory?: unknown[] }>(page, 'magazines')).filter((m) => m.partHistory).length).toBe(0);
     await page.getByLabel('Rounds at replacement, P02').fill('2000');
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(listHeading(page)).toBeVisible();
 
     await main(page).locator('.row-tap', { hasText: 'P01' }).first().click();
@@ -286,14 +286,14 @@ test.describe('Magazine page and the parts change form', () => {
     await page.getByRole('button', { name: 'Log a parts change' }).click();
     await choosePart(page, 'Spring');
     await page.getByLabel('Date', { exact: true }).fill(daysAgo(-1));
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('alert')).toContainText('cannot be in the future');
     expect(((await idbAll<{ partHistory: unknown[] }>(page, 'magazines'))[0]).partHistory.length).toBe(1);
 
     await page.getByLabel('Date', { exact: true }).fill(d);
     await expect(page.getByRole('status')).toContainText('M01 already has a spring change logged on this date.');
     await page.getByRole('button', { name: "I don't know" }).click();
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'M01', exact: true })).toBeVisible();
     expect(((await idbAll<{ partHistory: unknown[] }>(page, 'magazines'))[0]).partHistory.length).toBe(2);
   });
@@ -307,7 +307,7 @@ test.describe('Magazine page and the parts change form', () => {
     await expect(partPicker(page)).toHaveCount(0);
     await expect(page.locator('button.gun-toggle')).toHaveCount(0);
     await page.getByLabel('Brand').fill('Wolff');
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await bottomSave(page).click();
     await expect(main(page).getByText(/Wolff/)).toBeVisible();
 
     await main(page).locator('.row-tap', { hasText: 'Spring,' }).click();
@@ -419,7 +419,7 @@ test.describe('Recommended, intervals and Home', () => {
     await page.getByRole('button', { name: 'Log a parts change' }).click();
     await choosePart(page, 'Spring');
     await page.getByLabel('Date', { exact: true }).fill(daysAgo(2));
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(main(page).getByText('Spring: 50 rounds since replaced')).toBeVisible();
     await logMatch(page, 'Return Match', '100', ['M01']);
     await gotoTab(page, 'Home');
@@ -495,7 +495,7 @@ test.describe('Costs, CSV, Edit and delete', () => {
     await page.getByRole('button', { name: 'Log a parts change' }).click();
     await choosePart(page, 'Spring');
     await page.getByLabel('Cost each (optional)').fill('30');
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'M01', exact: true })).toBeVisible();
 
     await gotoSection(page, 'Costs & Purchases');
@@ -541,7 +541,7 @@ test.describe('Costs, CSV, Edit and delete', () => {
     await page.getByRole('button', { name: /Your intervals for this magazine/ }).click();
     await expect(page.getByText(/A blank box uses your general interval from Settings/)).toBeVisible();
     await page.getByLabel('Spring interval (rounds)').fill('2500');
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'M01', exact: true })).toBeVisible();
     await expect(main(page).getByText('Atlas')).toBeVisible();
     await expect.poll(async () => (await idbAll<Rec>(page, 'magazines'))[0].make).toBe('Atlas');
@@ -556,7 +556,7 @@ test.describe('Costs, CSV, Edit and delete', () => {
     await page.getByRole('button', { name: /Your intervals for this magazine/ }).click();
     await expect(page.getByLabel('Spring interval (rounds)')).toHaveValue('2500');
     await page.getByLabel('Spring interval (rounds)').fill('');
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'M01', exact: true })).toBeVisible();
     await expect.poll(async () => 'make' in (await idbAll<Rec>(page, 'magazines'))[0]).toBe(false);
     rec = (await idbAll<Rec>(page, 'magazines'))[0];
@@ -641,7 +641,7 @@ test.describe('Costs, CSV, Edit and delete', () => {
     });
     expect(tooSmall).toEqual([]);
     for (let n = 1; n <= 5; n += 1) await page.getByLabel(`Rounds at replacement, M0${n}`).fill(String(n * 10));
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(listHeading(page)).toBeVisible();
     await expect.poll(async () => (await idbAll<{ partHistory?: unknown[] }>(page, 'magazines')).filter((m) => m.partHistory).length).toBe(5);
     const saved = await idbAll<{ partHistory?: { typedCount: number }[] }>(page, 'magazines');
@@ -660,7 +660,7 @@ test.describe('Cold-review fixes', () => {
     await page.getByRole('button', { name: 'Log a parts change' }).click();
     await expect(page.getByRole('heading', { name: 'Log a Parts Change' })).toBeVisible();
     await choosePart(page, 'Spring');
-    await page.getByRole('button', { name: 'Save parts change' }).dblclick();
+    await bottomSave(page).dblclick();
     await expect(page.getByRole('heading', { name: 'M01', exact: true })).toBeVisible();
     const history = main(page).locator('.card', { has: page.getByRole('heading', { name: 'History' }) });
     await expect(history.locator('.row-tap')).toHaveCount(1);
@@ -753,7 +753,7 @@ test.describe('Cold-review fixes', () => {
     await page.getByLabel('Spring interval (rounds)').fill('0');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await bottomSave(page).click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByLabel('Spring interval (rounds)')).toBeVisible();
     await expect(page.getByRole('alert')).toContainText('whole numbers of 1 or more');
@@ -903,7 +903,7 @@ test.describe('Magazine page like the gun page; the parts form picker and folded
     expect(await gap(), 'open: the list pushes Date past one screen').toBeGreaterThan(844);
     await magToggle(page, 'M03').click();
     await choosePart(page, 'Spring');
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'M01', exact: true })).toBeVisible();
     const mags = await idbAll<{ label: string; partHistory?: unknown[] }>(page, 'magazines');
     expect(mags.find((m) => m.label === 'M01')?.partHistory?.length).toBe(1);
@@ -936,11 +936,11 @@ test.describe('Magazine page like the gun page; the parts form picker and folded
     await expect(page.getByRole('group', { name: 'Why it was replaced' })).toHaveCount(0);
     // The required part still blocks the save, whatever the reason says.
     await reasonPicker(page).selectOption({ label: 'Misbehaving' });
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('alert')).toContainText('Pick the part that was replaced.');
     await choosePart(page, 'Spring');
     await reasonPicker(page).selectOption({ label: 'Changed the setup' });
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     const history = main(page).locator('.card', { has: page.getByRole('heading', { name: 'History' }) });
     await expect(history).toContainText('Changed the setup');
     const mag = (await idbAll<{ id: string; partHistory?: { reason: string }[] }>(page, 'magazines')).find((m) => m.id === 'm1');
@@ -954,13 +954,13 @@ test.describe('Magazine page like the gun page; the parts form picker and folded
     await page.getByRole('button', { name: 'Log a parts change' }).click();
     await expect(reasonPicker(page)).toBeVisible();
     await expect(reasonPicker(page).locator('option')).toHaveText(['Choose a reason', 'Scheduled', 'Misbehaving', 'Changed the setup', 'Other']);
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('alert')).toContainText('Pick the part that was replaced.');
     await choosePart(page, 'Follower');
     await magToggle(page, 'M01').click();
     await magToggle(page, 'M02').click();
     await reasonPicker(page).selectOption({ label: 'Scheduled' });
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect(listHeading(page)).toBeVisible();
     await expect.poll(async () => (await idbAll<{ partHistory?: unknown[] }>(page, 'magazines')).filter((m) => m.partHistory).length).toBe(2);
     const mags = await idbAll<{ label: string; partHistory?: { reason: string }[] }>(page, 'magazines');
@@ -970,7 +970,7 @@ test.describe('Magazine page like the gun page; the parts form picker and folded
     // And with the reason left alone: the entry saves with none.
     await page.getByRole('button', { name: 'Log a parts change' }).click();
     await choosePart(page, 'Tube');
-    await page.getByRole('button', { name: 'Save parts change' }).click();
+    await bottomSave(page).click();
     await expect.poll(async () => (await idbAll<{ label: string; partHistory?: { part: string; reason: string }[] }>(page, 'magazines')).find((m) => m.label === 'M01')?.partHistory?.length).toBe(2);
     const m01 = (await idbAll<{ label: string; partHistory?: { part: string; reason: string }[] }>(page, 'magazines')).find((m) => m.label === 'M01');
     expect(m01?.partHistory?.find((h) => h.part === 'tube')?.reason).toBe('');

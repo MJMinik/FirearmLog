@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { barCancel } from './helpers';
+import { barCancel, topSave } from './helpers';
 
 // Activation pass (session 35): the empty-Home fallback — what a newcomer sees
 // after skipping the Setup Wizard with an empty log — must lead with the real
@@ -84,7 +84,7 @@ test.describe('First-run coach marks', () => {
 
     // …save a minimal gun via the navbar Save the mark points at.
     await page.getByLabel('What this Gun is called').fill('Test Pistol');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await topSave(page).click();
 
     // Goal step: the mark points down into the glowing goal card.
     const goalMark = page.getByRole('note').filter({ hasText: 'Pick a goal here' });

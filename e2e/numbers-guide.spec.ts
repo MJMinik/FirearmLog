@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 
 // The in-app "How the numbers work" wiki, reached from the match debrief.
 // A logged match (any with a stage) shows the link; tapping it opens the explainer.
@@ -15,7 +15,7 @@ test.describe('How the numbers work (wiki)', () => {
     const block = page.locator('.drill-edit').first();
     await block.getByLabel(/^Points/).fill('50');
     await block.getByLabel('Time (s)').fill('10');
-    await page.getByRole('button', { name: 'Save match' }).click();
+    await bottomSave(page).click();
 
     await expect(page.getByRole('heading', { name: 'Wiki Link Test' })).toBeVisible();
 

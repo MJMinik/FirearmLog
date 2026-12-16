@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoSection } from './helpers';
+import { seedDemo, gotoSection, bottomSave } from './helpers';
 
 /* D3 (picker sweep, session 139): MaintenanceScreens.tsx's "What was done"
  * select offers only the six MAINT_TYPES plus a placeholder. The migration
@@ -112,7 +112,7 @@ test.describe('Maintenance edit: the "What was done" picker shows what the recor
     // (display) is what catches the lie.
     expect(await storedMaintType(page)).toBe('spring_change');
     await openTheEntry(page);
-    await page.getByRole('button', { name: 'Save changes' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: GUN_NAME, exact: false })).toBeVisible();
     expect(await storedMaintType(page)).toBe('spring_change');
   });

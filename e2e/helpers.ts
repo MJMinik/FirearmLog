@@ -175,3 +175,18 @@ export async function contrastOf(page: Page, sel: string) {
 export function barCancel(page: Page): Locator {
   return page.locator('.navbar').getByRole('button', { name: 'Cancel', exact: true });
 }
+
+/**
+ * A form screen has TWO buttons that read exactly "Save": the one in the pinned
+ * top row and the one at the bottom of the form (decision 111). These two helpers
+ * name which one a test means. Pass the page, or a locator such as `main`.
+ */
+/** The Save in the pinned top row (the navbar). */
+export function topSave(scope: Page | Locator): Locator {
+  return scope.locator('.navbar').getByRole('button', { name: 'Save', exact: true });
+}
+
+/** The Save at the bottom of the form (a `.button`; the top-row one is a `.navbar-action`). */
+export function bottomSave(scope: Page | Locator): Locator {
+  return scope.getByRole('button', { name: 'Save', exact: true }).and(scope.locator('button.button'));
+}

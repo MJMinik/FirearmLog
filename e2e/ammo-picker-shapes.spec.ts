@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoSection } from './helpers';
+import { seedDemo, gotoSection, bottomSave } from './helpers';
 
 /* D2 (picker sweep, session 139): AmmoScreens.tsx used to load an EXISTING
  * can's blank bullet type as 'FMJ' (`setBulletType(a.bulletType || 'FMJ')`),
@@ -83,7 +83,7 @@ function bulletTypeSelect(page: Page) {
 
 async function saveAndWaitForWrite(page: Page) {
   const before = await storedAmmo(page);
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await bottomSave(page).click();
   await expect.poll(async () => (await storedAmmo(page)).updatedAt, { timeout: 10_000 })
     .not.toBe(before.updatedAt);
 }

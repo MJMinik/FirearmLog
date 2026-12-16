@@ -392,8 +392,8 @@ export function DrillForm({ id, initialName, initialFire, initialCats, onSaved, 
         </div>
       </div>
       {/* Session 59 #1: completion buttons all speak "Save" (matches the
-          navbar Save above and the "Save ammo"/"Save match" family). */}
-      <button className="button" onClick={() => void save()}>{original ? 'Save changes' : 'Save drill'}</button>
+          navbar Save above; decision 111 made both read exactly "Save"). */}
+      <button className="button" onClick={() => void save()}>Save</button>
       {isCustom && (
         <div className="form-delete-group">
           <button className="button danger" onClick={() => setConfirming(true)}>Delete drill</button>

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection, barCancel } from './helpers';
+import { seedDemo, gotoTab, gotoSection, barCancel, bottomSave } from './helpers';
 
 // F10 + F2, end to end. The North Star is ASKED in the Setup Wizard's goal
 // step (presets + write-your-own + skip) — the old boot-time auto-seed is
@@ -17,7 +17,7 @@ async function wizardAddGunAndDone(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'New Gun' })).toBeVisible();
   await page.getByRole('textbox', { name: 'What this Gun is called' }).fill('First Pistol');
   await page.getByRole('textbox', { name: 'Caliber' }).fill('9mm');
-  await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+  await bottomSave(page).click();
 }
 
 test.describe('Setup goal (F10): asked, not assigned', () => {
@@ -107,7 +107,7 @@ test.describe('Setup goal (F10): asked, not assigned', () => {
     await expect(page.getByRole('heading', { name: 'New Gun' })).toBeVisible();
     await page.getByRole('textbox', { name: 'What this Gun is called' }).fill('First Pistol');
     await page.getByRole('textbox', { name: 'Caliber' }).fill('9mm');
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('button', { name: 'Retire or remove this gun…' })).toBeVisible();
 
     // No starter goal, anywhere — a reload doesn't summon one either.
@@ -178,7 +178,7 @@ test.describe('Guided handoff (F2): Home points at the first session', () => {
     await main.getByRole('button', { name: '+ Add your first gun' }).click();
     await page.getByRole('textbox', { name: 'What this Gun is called' }).fill('First Pistol');
     await page.getByRole('textbox', { name: 'Caliber' }).fill('9mm');
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('button', { name: 'Retire or remove this gun…' })).toBeVisible();
 
     await gotoTab(page, 'Home');

@@ -433,9 +433,9 @@ export function MagazineForm({ id, onSaved, onDeleted, onCancel, onDirtyChange, 
         )}
       </div>
       {/* Session 59 #1: completion buttons all speak "Save" (matches the
-          navbar Save above and the "Save ammo"/"Save match" family). */}
+          navbar Save above; decision 111 made both read exactly "Save"). */}
       <button className="button" disabled={saving} aria-disabled={saving} onClick={() => void save()}>
-        {saving ? 'Saving…' : original ? 'Save changes' : 'Save magazine'}
+        {saving ? 'Saving…' : 'Save'}
       </button>
       {original && !hasHistory && (
         <div className="form-delete-group">

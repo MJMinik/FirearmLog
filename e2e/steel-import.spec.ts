@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection } from './helpers';
+import { seedDemo, gotoTab, gotoSection, bottomSave } from './helpers';
 import { parseScsaForm, groupEntriesByPerson, type ScsaForm, type ScsaEntry } from '../src/lib/scsaForm.ts';
 import { Guncraft8stage } from '../tests/fixtures/scsa-guncraft-8stage.ts';
 import { RedbrushMultigun } from '../tests/fixtures/scsa-redbrush-multigun.ts';
@@ -277,8 +277,8 @@ test.describe('Steel Challenge download-file import', () => {
     // Open Edit Match, change nothing, save — the round trip must not move a
     // single number or lose the club's stage name.
     await main.getByRole('button', { name: 'Edit' }).click();
-    await expect(main.getByRole('button', { name: 'Save changes' })).toBeVisible();
-    await main.getByRole('button', { name: 'Save changes' }).click();
+    await expect(bottomSave(main)).toBeVisible();
+    await bottomSave(main).click();
     await expect(main.getByText(fourStage.clubStageName, { exact: false }).first()).toBeVisible();
     await expect(main.getByText(totalText, { exact: true })).toBeVisible();
   });

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection } from './helpers';
+import { seedDemo, gotoTab, gotoSection, bottomSave } from './helpers';
 
 // The descriptive "Speed & Accuracy" read on the match debrief, plus the coaching-
 // remarks toggle. We log a spotless USPSA match (all A's over two stages → 100% of
@@ -22,7 +22,7 @@ async function cleanUspsaMatch(page: import('@playwright/test').Page, name: stri
     await b.getByRole('button', { name: '+ Add hit breakdown (A/C/D/miss)' }).click();
     await b.getByLabel('Alphas (A)', { exact: true }).fill('10'); // all A's → 100% of points
   }
-  await page.getByRole('button', { name: 'Save match' }).click();
+  await bottomSave(page).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
 }
 

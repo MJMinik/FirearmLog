@@ -283,6 +283,10 @@ input, select, textarea, button { font-size: max(16px, 1rem); font-family: inher
   flex: 1 1 14em; min-width: 0;
   max-height: max(2.7em, calc(40dvh - 130px)); overflow-y: auto;
 }
+/* Phone layout (the same split as the sidebar: under 900px wide or 500px tall) reads the short line;
+   the computer layout, in the media query below, reads the full sentence. display:none keeps the
+   hidden one out of the accessibility tree. */
+.sample-banner-long { display: none; }
 .sample-banner button {
   flex-shrink: 0;
   background: var(--on-accent);
@@ -301,6 +305,8 @@ input, select, textarea, button { font-size: max(16px, 1rem); font-family: inher
      buttons and swallow their clicks (caught by E2E: "sample-banner
      intercepts pointer events" on the sidebar's Home). */
   .sample-banner { top: 40px; margin-left: 220px; }
+  .sample-banner-short { display: none; }
+  .sample-banner-long { display: inline; }
   .app-shell.sidebar-hidden .sample-banner { margin-left: 0; }
 }
 
@@ -1473,6 +1479,15 @@ a.button { text-decoration: none; }
   cursor: pointer; border-bottom: 0.5px solid var(--separator);
 }
 .suggest-row:last-child { border-bottom: none; }
+/* Clear x (decision 107): a 44 x 44 tap area pinned to the input's right edge (the input is the label's
+   last in-flow box and 44px tall at least). Scoped to .suggest-anchor so no ancestor rule, the sidebar's
+   .tabbar button included, can restyle it. */
+.suggest-anchor .suggest-clear {
+  position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; min-height: 0; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: none; border-radius: 0; color: var(--text-dim); cursor: pointer;
+}
+.field input.has-clear { padding-right: 44px; }
 
 /* ---------- M6.2: overflow guard (the old app's R1 bug class) ---------- */
 /* No dropdown may ever size itself wider than the screen... */

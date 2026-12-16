@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { seedDemo, gotoSection, gotoTab } from './helpers';
+import { seedDemo, gotoSection, gotoTab, bottomSave } from './helpers';
 import { formatDayKey } from '../src/lib/dates.ts';
 
 /*
@@ -50,7 +50,7 @@ async function createGun(page: Page, name: string): Promise<void> {
   await expect(main.getByRole('heading', { name: 'New Gun' })).toBeVisible();
   await main.getByRole('textbox', { name: 'What this Gun is called' }).fill(name);
   await main.getByRole('textbox', { name: 'Caliber' }).fill('9mm');
-  await main.getByRole('button', { name: 'Save gun', exact: true }).click();
+  await bottomSave(main).click();
   await expect(main.getByText(name)).toBeVisible();
 }
 
@@ -63,7 +63,7 @@ async function createOptic(page: Page, make: string, model: string, gunName?: st
   if (gunName) await main.getByLabel('Firearm').selectOption({ label: gunName });
   await main.getByLabel('Make').fill(make);
   await main.getByLabel('Model').fill(model);
-  await main.getByRole('button', { name: 'Save optic' }).click();
+  await bottomSave(main).click();
   await expect(main.getByRole('heading', { name: 'Optics' }).first()).toBeVisible();
 }
 
@@ -98,7 +98,7 @@ async function addTitledReminderForGun(page: Page, title: string, dueOffsetDays:
   await main.getByLabel('Title').fill(title);
   await main.getByLabel('Due date').fill(dayOffset(dueOffsetDays));
   await main.getByLabel('Which gun? (optional)').selectOption({ label: gunName });
-  await main.getByRole('button', { name: 'Save reminder' }).click();
+  await bottomSave(main).click();
   await expect(main.getByRole('heading', { name: 'Reminders' }).first()).toBeVisible();
 }
 
@@ -171,7 +171,7 @@ test.describe('one battery verdict — the optic badge and the battery reminder 
     await expect(main.getByLabel('Title')).toHaveValue('Optic battery');
     await expect(main.locator('.row').filter({ hasText: 'Linked optic' })).toContainText('PartsLink Optic');
     await main.getByLabel('Due date').fill(dayOffset(40));
-    await main.getByRole('button', { name: 'Save reminder' }).click();
+    await bottomSave(main).click();
 
     // Back on Optics (pushed from there): Active, via the explicit link.
     await expect(main.getByRole('heading', { name: 'Optics' }).first()).toBeVisible();
@@ -190,7 +190,7 @@ test.describe('one battery verdict — the optic badge and the battery reminder 
     await main.getByRole('button', { name: 'Set a battery reminder' }).click();
     await expect(main.getByRole('heading', { name: 'New Reminder' })).toBeVisible();
     await main.getByLabel('Due date').fill(dayOffset(60));
-    await main.getByRole('button', { name: 'Save reminder' }).click();
+    await bottomSave(main).click();
     await expect(main.getByRole('heading', { name: 'Optics' }).first()).toBeVisible();
 
     // Session 138 (Michael's tap test, finding 2): this row used to be
@@ -219,7 +219,7 @@ test.describe('one battery verdict — the optic badge and the battery reminder 
     await expect(main.getByRole('heading', { name: 'New Reminder' })).toBeVisible();
     await main.getByLabel('Due date').fill(dayOffset(0));
     await main.getByLabel('Which gun? (optional)').selectOption({ label: 'E2E RollForward Gun' });
-    await main.getByRole('button', { name: 'Save reminder' }).click();
+    await bottomSave(main).click();
 
     await gotoTab(page, 'Home');
     await expect(cardWith(page, 'Needs Attention').getByText(/Optic battery/)).toBeVisible();
@@ -412,7 +412,7 @@ test.describe('one battery verdict — the optic badge and the battery reminder 
     await main.getByLabel('Which gun? (optional)').selectOption({ label: 'E2E LinkGuard GunB' });
     await expect(main.locator('.row').filter({ hasText: 'Linked optic' })).toHaveCount(0);
     await main.getByLabel('Due date').fill(dayOffset(40));
-    await main.getByRole('button', { name: 'Save reminder' }).click();
+    await bottomSave(main).click();
 
     // The optic on GunA must still be reading the fallback rule — the
     // reminder (now for GunB) never governed it.

@@ -3,7 +3,7 @@
 // Selector discipline: scope to getByRole('main'), { exact: true } where names
 // could collide with stepper buttons or other controls.
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoSection, gotoTab } from './helpers';
+import { seedDemo, gotoSection, gotoTab, bottomSave } from './helpers';
 
 /** Navigate to Settings → Manage lists from any starting point. */
 async function gotoManageLists(page: import('@playwright/test').Page) {
@@ -303,7 +303,7 @@ test.describe('Empty state', () => {
     await page.getByRole('main').getByRole('button', { name: '1. Add a gun' }).click();
     await page.getByRole('textbox', { name: 'What this Gun is called' }).fill('Test Gun');
     await page.getByRole('textbox', { name: 'Caliber' }).fill('9mm');
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
     await page.getByRole('button', { name: 'Skip for now' }).click();
 
     await gotoList(page, 'Instructors');

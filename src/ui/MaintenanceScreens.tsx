@@ -236,7 +236,7 @@ export function MaintenanceForm({ gunId, id, onSaved, onCancel, onDirtyChange, o
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
       </div>
-      <button className="button" onClick={() => void save()}>{editing ? 'Save changes' : (type ? `Save ${maintLabel(type).toLowerCase()}` : 'Save work')}</button>
+      <button className="button" onClick={() => void save()}>Save</button>
       {editing && (
         <div className="form-delete-group">
           <button className="button danger" onClick={() => setConfirming(true)}>Delete Entry</button>

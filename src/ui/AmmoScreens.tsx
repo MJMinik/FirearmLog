@@ -500,7 +500,7 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
         </>
       )}
 
-      <button className="button" onClick={() => void save()}>{editing ? 'Save changes' : 'Save ammo'}</button>
+      <button className="button" onClick={() => void save()}>Save</button>
       {editing && (
         <div className="form-delete-group">
           <button className="button danger" onClick={() => setConfirming(true)}>Delete Ammo</button>

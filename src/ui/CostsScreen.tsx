@@ -555,7 +555,7 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
         </label>
       </div>
       <button className="button" disabled={saving} onClick={() => void save()}>
-        {saving ? 'Saving…' : editing ? 'Save changes' : 'Save purchase'}
+        {saving ? 'Saving…' : 'Save'}
       </button>
       {editing && (
         <div className="form-delete-group">

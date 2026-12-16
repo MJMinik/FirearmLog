@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 
 // The "What it cost" card + coaching read on the match debrief (T3-4). We log a
 // USPSA match with a known cost -- stage 1: 8A 1C 1M in 10s at 60% (HF 3.3, all-A
@@ -28,7 +28,7 @@ async function logMatch(page: Page, name: string, stages: {
     if (s.charlies) await b.getByLabel('Charlies (C)', { exact: true }).fill(s.charlies);
     if (s.misses) await b.getByLabel('Misses (M)', { exact: true }).fill(s.misses);
   }
-  await page.getByRole('button', { name: 'Save match' }).click();
+  await bottomSave(page).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
 }
 

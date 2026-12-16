@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection } from './helpers';
+import { seedDemo, gotoTab, gotoSection, topSave } from './helpers';
 
 // Log a malfunction from a match (spec: session 126, 18 Aug 2026). Michael's
 // Gun Craft match Monday (17 Aug) produced several hammer-down stoppages with
@@ -25,7 +25,7 @@ async function startNewMatch(page: Page, name: string, gun: string = GUN): Promi
 
 /** The navbar Save button -- exactly "Save" on both Log Match and Edit Match. */
 async function clickSave(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await topSave(page).click();
 }
 
 /** Open the malfunctions Reveal on the match form, add a row, and fill its

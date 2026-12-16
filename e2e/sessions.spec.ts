@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 
 test.describe('Sessions', () => {
   test('the Log tab shows sessions and toggles to the calendar', async ({ page }) => {
@@ -90,7 +90,7 @@ test.describe('Sessions', () => {
     await page.getByRole('main').getByRole('button', { name: '1. Add a gun' }).click();
     await page.getByRole('textbox', { name: 'What this Gun is called' }).fill('First Pistol');
     await page.getByRole('textbox', { name: 'Caliber' }).fill('9mm');
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
     await page.getByRole('button', { name: 'Skip for now' }).click();
 
     await page.getByRole('main').getByRole('button', { name: '+ Log Session', exact: true }).click();

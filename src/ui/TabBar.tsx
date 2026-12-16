@@ -16,7 +16,7 @@
 // FIND_GROUP_ORDER. This is the ONE table the Find box, the sidebar, and the
 // Tour & Setup index all read — the layout and behavior below are unchanged
 // from before the refactor when the new Find box is empty.
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { View } from './nav.ts';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './Icon.tsx';
@@ -74,6 +74,20 @@ const INSIDE_BY_GROUP: Map<FindGroupLabel, FindEntry[]> = new Map(
   FIND_GROUP_ORDER.map((label) => [label, FIND_INDEX.filter((e) => e.kind === 'inside' && e.group === label)])
 );
 
+// The same split the CSS uses for the sidebar (see .tabbar in app.css). One DOM serves both layouts, and
+// aria-current is an attribute, not a style, so which tab carries it has to know the layout.
+const SIDEBAR_MQ = '(min-width: 900px) and (min-height: 500px)';
+// Module-level so the subscription is made once, not torn down and remade on every render.
+function subscribeSidebarLayout(cb: () => void) {
+  const mq = window.matchMedia(SIDEBAR_MQ);
+  mq.addEventListener('change', cb);
+  return () => mq.removeEventListener('change', cb);
+}
+const readSidebarLayout = () => window.matchMedia(SIDEBAR_MQ).matches;
+function useSidebarLayout() {
+  return useSyncExternalStore(subscribeSidebarLayout, readSidebarLayout, () => false);
+}
+
 export function TabBar({ active, onChange, view, onOpen, findInputRef }: {
   active: TabId; onChange: (t: TabId) => void;
   view: View | null; onOpen: (v: View) => void;
@@ -98,6 +112,7 @@ export function TabBar({ active, onChange, view, onOpen, findInputRef }: {
   // in the App & Data group), that is the highlighted thing, not whatever tab
   // happens to be underneath it.
   const anySectionOn = ALL_SECTIONS.some(sectionOn);
+  const sidebarLayout = useSidebarLayout();
 
   const gatedIds = new Set(gated.map((e) => e.id));
   // The row Enter opens (and ArrowDown lands on): the FIRST entry of the same
@@ -125,7 +140,7 @@ export function TabBar({ active, onChange, view, onOpen, findInputRef }: {
     if (!force && scrolledFor.current === litKey) return;
     const nav = navRef.current;
     // The bottom tab bar (phone layout) does not scroll: nothing to do there.
-    if (!nav || !window.matchMedia('(min-width: 900px) and (min-height: 500px)').matches) return;
+    if (!nav || !window.matchMedia(SIDEBAR_MQ).matches) return;
     const row = nav.querySelector<HTMLElement>('button[aria-current="page"]:not(.phone-only)');
     if (!row) return;
     const n = nav.getBoundingClientRect();
@@ -222,7 +237,9 @@ export function TabBar({ active, onChange, view, onOpen, findInputRef }: {
     // dark while a section row is lit. The phone-only More button does not:
     // on the phone a section (Guns, Settings...) is reached THROUGH More, and
     // More is where you still are. (It is hidden on a computer by CSS.)
-    const lit = t.id === 'more' ? active === 'more' : active === t.id && !anySectionOn;
+    // Decision 117: on the phone the tab you came from stays lit while a section shows (there is no
+    // sidebar row to carry it), so only the computer layout lets a lit section row darken the main tabs.
+    const lit = t.id === 'more' ? active === 'more' : active === t.id && !(sidebarLayout && anySectionOn);
     return (
     <button
       key={t.id}

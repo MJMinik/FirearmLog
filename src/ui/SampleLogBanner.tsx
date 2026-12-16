@@ -56,8 +56,14 @@ export function SampleLogBanner() {
     <>
       <div className="sample-banner" role="status" ref={bannerRef}>
         <span className="sample-banner-text">
-          {err ? 'Could not clear the sample — nothing was changed. Please try again.'
-            : 'You’re exploring a sample log — add, change, or delete anything. It’s just sample data.'}
+          {err ? 'Could not clear the sample — nothing was changed. Please try again.' : (
+            <>
+              {/* The phone layout shows the short line, the computer layout the full sentence; CSS
+                  hides the other with display:none, so a screen reader hears only the shown one. */}
+              <span className="sample-banner-short">Sample log. Try anything.</span>
+              <span className="sample-banner-long">You’re exploring a sample log — add, change, or delete anything. It’s just sample data.</span>
+            </>
+          )}
         </span>
         <button onClick={() => setConfirming(true)} disabled={busy}>
           {busy ? 'Clearing…' : 'Start my own log'}

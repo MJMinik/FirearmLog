@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 
 // Layer 2 -- IDPA time-plus scoring: stage = raw time + points down (1s each) +
 // penalties; lowest total wins. We log an IDPA match, confirm the division picker
@@ -39,7 +39,7 @@ test.describe('IDPA scoring (Layer 2)', () => {
     // 20 (raw) + 2 (points down) + 5 (non-threat) + 3 (PE) = 30
     await expect(block.getByText(/30s/).first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Save match' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'IDPA Test' })).toBeVisible();
     await expect(page.getByText('30s').first()).toBeVisible();
 

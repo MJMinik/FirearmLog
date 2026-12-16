@@ -39,7 +39,8 @@ test.describe('Tour & Setup sample-log bar', () => {
     await sampleBtn.click();
     await expect(page.getByRole('heading', { name: 'FirearmLog', exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText('Live-fire rounds')).toBeVisible();
-    await expect(page.getByText(/exploring a sample log/i)).toBeVisible();
+    // The banner, by role: its wording differs by layout (a short line on the phone, the full sentence on a computer).
+    await expect(page.getByRole('status').filter({ hasText: /sample log/i })).toBeVisible();
   });
 
   test('with data on the device: the confirm gate fires, and Cancel changes nothing', async ({ page }) => {

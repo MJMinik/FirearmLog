@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page, Locator } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection, nav, isDesktop } from './helpers';
+import { seedDemo, gotoTab, gotoSection, nav, isDesktop, bottomSave } from './helpers';
 
 // The pinned navigation bar (Michael, 12 Dec 2026). Every screen that renders
 // `.navbar` keeps its Cancel / Back and its Save / Edit in reach while the
@@ -464,7 +464,7 @@ test.describe('Pinned navigation bar', () => {
     await main.getByLabel('What this match is called').fill('Swap test match');
     await main.locator('#match-gun-select').selectOption({ index: 1 });
     for (let i = 0; i < 16; i++) await main.getByRole('button', { name: '+ Add Stage' }).click();
-    await main.getByRole('button', { name: 'Save match' }).click();
+    await bottomSave(main).click();
     await expect(main.getByRole('heading', { name: 'Swap test match', level: 1 })).toBeVisible();
     await main.getByRole('button', { name: /Add stage scores/ }).click();
     await expect(main.getByRole('heading', { name: 'Add stage scores' })).toBeVisible();

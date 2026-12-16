@@ -1,5 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection, barCancel } from './helpers';
+import { seedDemo, gotoTab, gotoSection, barCancel, bottomSave, topSave } from './helpers';
 
 // Batch 4a — validation & error display. These forms used to save empty/default
 // shells silently; now each blocks the save and explains why (a shared FormProblem).
@@ -46,7 +46,7 @@ test.describe('Form validation guards empty/default saves', () => {
 
     // Date (today) and gun (first) are auto-filled, so the new rule is what blocks:
     // no name, no rounds, no stage. Error renders adjacent to the group, not top-of-screen.
-    await page.getByRole('main').getByRole('button', { name: 'Save', exact: true }).click();
+    await topSave(page.getByRole('main')).click();
     // Error renders inside the card that holds the name/rounds/stage fields (group-adjacent)
     const matchCard = page.getByRole('main').locator('.card').filter({
       has: page.getByLabel('What this match is called')
@@ -61,7 +61,7 @@ test.describe('Form validation guards empty/default saves', () => {
 
     // Giving it a name clears the block and it saves (we land on the debrief).
     await page.getByLabel('What this match is called').fill('Validation Test Match');
-    await page.getByRole('main').getByRole('button', { name: 'Save', exact: true }).click();
+    await topSave(page.getByRole('main')).click();
     await expect(page.getByRole('heading', { name: 'Validation Test Match' })).toBeVisible();
   });
 
@@ -84,7 +84,7 @@ test.describe('Inline field errors — blocked save → inline location + .inval
     await expect(page.getByRole('heading', { name: 'New Gun' })).toBeVisible();
 
     // Leave name, Made by, Model all blank — tap Save
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
 
     // Error appears inside the name field block (not top of screen)
     const nameError = page.getByRole('main').getByRole('alert').filter({
@@ -110,7 +110,7 @@ test.describe('Inline field errors — blocked save → inline location + .inval
     await page.getByRole('button', { name: '+ Add Gun' }).click();
 
     // Trigger the error
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('main').getByRole('alert')).toBeVisible();
 
     // Type one letter → error clears immediately
@@ -134,7 +134,7 @@ test.describe('Inline field errors — blocked save → inline location + .inval
     await expect(nameInput).toHaveAttribute('placeholder', 'Atlas Erebus');
 
     // Save with blank name — should succeed and commit the derived name
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
     // Saved → navigated away from form; the gun name "Atlas Erebus" should appear
     await expect(page.getByRole('main').getByText('Atlas Erebus', { exact: false })).toBeVisible();
   });
@@ -150,7 +150,7 @@ test.describe('Inline field errors — blocked save → inline location + .inval
     const dateInput = page.getByRole('main').locator('input[type="date"]').first();
     await dateInput.fill('');
 
-    await page.getByRole('main').getByRole('button', { name: 'Save', exact: true }).click();
+    await topSave(page.getByRole('main')).click();
 
     // Inline error under the date field
     const dateError = page.getByRole('main').getByRole('alert').filter({ hasText: 'Pick a date.' });
@@ -170,7 +170,7 @@ test.describe('Inline field errors — blocked save → inline location + .inval
     // Clear name if pre-filled, then save
     const nameInput = page.getByRole('main').getByRole('textbox', { name: 'What this Drill is called' });
     await nameInput.fill('');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await topSave(page).click();
 
     // Inline error on name field
     await expect(page.getByRole('main').getByRole('alert').filter({ hasText: 'Give the drill a name.' })).toBeVisible();
@@ -220,7 +220,7 @@ test.describe('OR-group forms — error placement', () => {
     // Clear caliber (it defaults to "9mm") and leave brand blank
     await page.getByLabel('Caliber').fill('');
     // Use the bottom save button
-    await page.getByRole('button', { name: 'Save ammo', exact: true }).click();
+    await bottomSave(page).click();
 
     // Group error renders inside the card that holds Brand/Caliber fields (group-adjacent)
     const ammoCard = page.getByRole('main').locator('.card').filter({
@@ -236,7 +236,7 @@ test.describe('OR-group forms — error placement', () => {
     await page.getByRole('button', { name: '+ Log Match' }).click();
     await expect(page.getByRole('heading', { name: 'Log Match' })).toBeVisible();
 
-    await page.getByRole('main').getByRole('button', { name: 'Save', exact: true }).click();
+    await topSave(page.getByRole('main')).click();
     await expect(page.getByRole('main').getByText('Add a name, the rounds fired, or a stage before saving.', { exact: true })).toBeVisible();
 
     // No (required) markers anywhere on this form
@@ -257,7 +257,7 @@ test.describe('Previously-invisible error paths — must show a visible message'
     await expect(page.getByRole('heading', { name: 'Log Match' })).toBeVisible();
 
     // With a seeded DB there IS a gun. Test the OR-group block (no name/rounds/stage) — visible message
-    await page.getByRole('main').getByRole('button', { name: 'Save', exact: true }).click();
+    await topSave(page.getByRole('main')).click();
     const errorMsg = page.getByRole('main').locator('.card').filter({
       has: page.getByLabel('What this match is called')
     }).getByText('Add a name, the rounds fired, or a stage before saving.');
@@ -281,7 +281,7 @@ test.describe('Previously-invisible error paths — must show a visible message'
     const startInput = page.locator('input#gun-startcount-input');
     await startInput.fill('-5');
 
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
 
     // Must be blocked: startCount inline error is visible
     const startError = page.locator('#gun-startcount-err');
@@ -307,7 +307,7 @@ test.describe('Previously-invisible error paths — must show a visible message'
     const startInput = page.locator('input#gun-startcount-input');
     await startInput.fill('-5');
 
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
 
     // Inline error should appear under the startCount field
     const startError = page.locator('#gun-startcount-err');
@@ -330,7 +330,7 @@ test.describe('Previously-invisible error paths — must show a visible message'
     const rsInput = page.locator('input#gun-recoilspring-input');
     await rsInput.fill('0');
 
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
 
     // Error renders inline at the recoilSpring field (not deepClean, not top-of-screen)
     const rsError = page.locator('#gun-recoilspring-err');
@@ -410,7 +410,7 @@ test.describe('Validation messages are easy to see', () => {
     await seedDemo(page);
     await gotoSection(page, 'Guns');
     await page.getByRole('button', { name: '+ Add Gun' }).click();
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
     const msg = page.locator('#gun-name-err');
     await expect(msg).toBeVisible();
     await scrollSettled(page);
@@ -449,7 +449,7 @@ test.describe('Validation messages are easy to see', () => {
     await seedDemo(page);
     await gotoSection(page, 'Guns');
     await page.getByRole('button', { name: '+ Add Gun' }).click();
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
     const msg = page.locator('#gun-name-err');
     await expect(msg).toBeVisible();
     const m = await msg.evaluate((el) => {
@@ -484,7 +484,7 @@ test.describe('Validation messages are easy to see', () => {
     await expect(page.getByLabel('What this match is called')).toHaveValue('Stage Error Match');
     const cards = page.locator('[data-stage-card]');
     await expect(cards).toHaveCount(3);
-    await page.getByRole('main').getByRole('button', { name: 'Save', exact: true }).click();
+    await topSave(page.getByRole('main')).click();
     const msg = page.locator('#match-stage-err-1');
     await expect(msg).toHaveText("Stage 2 has a value that isn't a plain number.");
     await expect(cards.nth(1)).toHaveClass(/problem-group/);

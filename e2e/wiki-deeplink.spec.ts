@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection } from './helpers';
+import { seedDemo, gotoTab, gotoSection, bottomSave } from './helpers';
 
 // The debrief's "How the numbers work ›" link deep-links into the wiki AT the
 // section for that match's scoring type (Steel -> the Steel Challenge card, not the
@@ -27,7 +27,7 @@ test.describe('Wiki deep-link from the debrief', () => {
     await block.getByLabel('String 4 time (s)').fill('4.50');
     await block.getByLabel('String 5 time (s)').fill('6.00');
 
-    await page.getByRole('button', { name: 'Save match' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'Deep-link Test' })).toBeVisible();
 
     // Follow the in-context deep-link from the Steel stage-times card.

@@ -489,7 +489,7 @@ export function MagazinePartsForm({ magId, entryId, part: presetPart, fromPage, 
       </div>
 
       <button className="button" disabled={saving} aria-disabled={saving} onClick={() => void save()}>
-        {saving ? 'Saving…' : editing ? 'Save changes' : 'Save parts change'}
+        {saving ? 'Saving…' : 'Save'}
       </button>
       {editing && (
         <div className="form-delete-group">

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoSection } from './helpers';
+import { seedDemo, gotoSection, bottomSave } from './helpers';
 
 // A1: the Gun form lets the shooter set a gun's LIFETIME round count directly,
 // as well as the "rounds fired before FirearmLog" starting count. The two are
@@ -26,7 +26,7 @@ test.describe('Gun form: lifetime-aware round editing', () => {
     const lifetime = page.getByLabel('Lifetime rounds (total)', { exact: true });
     await expect(lifetime).toBeVisible();
     await lifetime.fill('88000');
-    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await bottomSave(page).click();
 
     // Back on the gun's detail: its lifetime stat reads exactly 88,000 — proof
     // the starting count was set to (88,000 − rounds already logged).
@@ -63,7 +63,7 @@ test.describe('Gun form: lifetime-aware round editing', () => {
     expect(Number(clampedLifetime)).toBeGreaterThan(1);
     const expectedShown = Number(clampedLifetime).toLocaleString('en-US');
 
-    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await bottomSave(page).click();
 
     // Back on the gun's detail: the lifetime stat equals the logged-rounds floor —
     // starting count was saved as 0, so lifetime = rounds already logged.

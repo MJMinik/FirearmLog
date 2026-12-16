@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoSection } from './helpers';
+import { seedDemo, gotoSection, bottomSave } from './helpers';
 
 // The retire / return-to-active lifecycle (audit #10). We create a throwaway
 // gun so the test is self-contained and never disturbs the demo guns.
@@ -12,7 +12,7 @@ test('a gun can be retired and brought back to active', async ({ page }) => {
   const name = `E2E Retire ${Date.now()}`;
   await page.getByRole('button', { name: '+ Add Gun' }).click();
   await page.getByRole('textbox', { name: 'What this Gun is called' }).fill(name);
-  await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+  await bottomSave(page).click();
   await expect(page.getByText(name)).toBeVisible();
 
   // Retire it.

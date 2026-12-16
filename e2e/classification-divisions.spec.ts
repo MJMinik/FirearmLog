@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 
 // The demo dataset carries classifier scores in three USPSA divisions —
 // Carry Optics (B), Limited Optics (B), Production (C). Compete shows them all
@@ -48,7 +48,7 @@ test.describe('Classification requires 4 scores (USPSA rule)', () => {
     await main.getByRole('button', { name: '+ Log Classifier' }).click();
     await page.getByLabel('Classifier code').fill('23-01');
     await page.getByLabel('Percent', { exact: true }).fill('96');
-    await page.getByRole('button', { name: 'Save classifier' }).click();
+    await bottomSave(page).click();
 
     // Saving lands back on Home; return to Compete for the read.
     await gotoTab(page, 'Compete');

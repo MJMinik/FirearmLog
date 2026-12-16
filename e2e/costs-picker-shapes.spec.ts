@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoSection } from './helpers';
+import { seedDemo, gotoSection, topSave } from './helpers';
 
 /* D4 (picker sweep, session 139): CostsScreen.tsx's Category select offers
  * only the eight CATEGORIES, no placeholder, CATEGORIES[0] is "Firearm". An
@@ -94,7 +94,7 @@ test.describe('Costs edit: the category picker shows what the record holds', () 
     // would have failed pre-fix.)
     expect((await storedPurchase(page, PURCHASE_ID)).category).toBe('Reloading');
     await openThePurchase(page, ITEM);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await topSave(page).click();
     await expect(page.getByRole('heading', { name: 'Costs & Purchases' })).toBeVisible();
     expect((await storedPurchase(page, PURCHASE_ID)).category).toBe('Reloading');
   });
@@ -146,7 +146,7 @@ test.describe('Costs edit: a blank category is not silently written as Other', (
     // Touch a field that has nothing to do with category, the way a shooter
     // fixing a typo'd cost would -- Category is never clicked.
     await page.getByLabel('Cost ($)').fill('42');
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await topSave(page).click();
     await expect(page.getByRole('heading', { name: 'Costs & Purchases' })).toBeVisible();
     // This is the defect stated as an assertion: pre-fix, `setCategory(p.category
     // || 'Other')` had already turned the blank into 'Other' before the shooter
@@ -187,7 +187,7 @@ test.describe('Costs edit: a deleted ammo link reads "(removed)", never "-- Not 
     // pre-fix. The test above (display) is what catches the lie.
     expect((await storedPurchase(page, PURCHASE_ID)).ammoId).toBe(GHOST_AMMO_ID);
     await openThePurchase(page, ITEM);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await topSave(page).click();
     await expect(page.getByRole('heading', { name: 'Costs & Purchases' })).toBeVisible();
     expect((await storedPurchase(page, PURCHASE_ID)).ammoId).toBe(GHOST_AMMO_ID);
   });

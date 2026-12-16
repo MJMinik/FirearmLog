@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoTab, openGunsSection } from './helpers';
+import { seedDemo, gotoTab, openGunsSection, topSave } from './helpers';
 
 /* D5, D6 (session half), D7 (picker sweep, session 139) -- three separate
  * SessionForm.tsx picker defects, grouped in one file because they all live
@@ -75,7 +75,7 @@ async function openTheSession(page: Page, locationText: string) {
  *  session write AND its malfunction/skill-set rewrites have all resolved
  *  (they run sequentially, awaited, inside the same async function). */
 async function saveAndReturnToLog(page: Page) {
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await topSave(page).click();
   await expect(page.getByRole('heading', { name: 'Log' }).first()).toBeVisible();
 }
 

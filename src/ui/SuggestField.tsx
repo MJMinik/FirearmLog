@@ -3,7 +3,7 @@
 // you can keep typing a brand-new value (a "creatable combobox"). The new
 // value is saved the moment the record it's on is saved, so it shows up as a
 // suggestion next time. One shared component (DRY) so any form can use it.
-import { useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import type { MutableRefObject, Ref } from 'react';
 import { rankSuggestions } from '../lib/suggest.ts';
 
@@ -64,14 +64,31 @@ export function SuggestField({ label, value, onChange, suggestions, placeholder,
   describedBy?: string;
 }) {
   const [open, setOpen] = useState(false);
+  // The clear x shows only while the box has the cursor AND holds text (decision 107).
+  const [focused, setFocused] = useState(false);
+  const own = useRef<HTMLInputElement | null>(null);
+  const labelId = useId();
+  const clearRef = useRef<HTMLButtonElement | null>(null);
+  // Stable across renders (useCallback), so React does not hand the parent's ref null and back on every
+  // keystroke.
+  const setRefs = useCallback((el: HTMLInputElement | null) => {
+    own.current = el;
+    if (typeof inputRef === 'function') inputRef(el);
+    else if (inputRef) (inputRef as MutableRefObject<HTMLInputElement | null>).current = el;
+  }, [inputRef]);
+  const showClear = focused && value !== '';
   const matches = open ? rankSuggestions(suggestions, value) : [];
   return (
-    <label className={`field suggest-anchor${invalid ? ' invalid' : ''}`}>{label}
-      <input value={value} placeholder={placeholder} {...noAutofillProps}
+    <label className={`field suggest-anchor${invalid ? ' invalid' : ''}`}><span id={labelId}>{label}</span>
+      {/* aria-labelledby: the clear x sits inside this <label>, so without it the x's own name would be
+          read as part of the input's name ("Part name Clear Part name"). The name stays the label text. */}
+      <input aria-labelledby={labelId} value={value} placeholder={placeholder} {...noAutofillProps}
         aria-invalid={invalid || undefined} aria-describedby={invalid ? describedBy : undefined}
-        name={name} ref={inputRef} enterKeyHint={enterKeyHint}
+        name={name} ref={setRefs} enterKeyHint={enterKeyHint}
+        className={showClear ? 'has-clear' : undefined}
         onChange={(e) => { onChange(e.target.value); setOpen(true); }}
         onFocus={() => {
+          setFocused(true);
           // A6: honor the one-shot suppression from an Enter-advance, then clear
           // it so the very next real focus (a tap) opens normally.
           if (suppressOpenOnFocus?.current) { suppressOpenOnFocus.current = false; return; }
@@ -84,7 +101,32 @@ export function SuggestField({ label, value, onChange, suggestions, placeholder,
         onKeyDown={(e) => {
           if (e.key === 'Enter' && onEnter) { e.preventDefault(); setOpen(false); onEnter(); }
         }}
-        onBlur={() => setOpen(false)} />
+        onBlur={(e) => {
+          setOpen(false);
+          // A screen reader can move focus onto the x itself (VoiceOver does on the Mac). The x must not
+          // vanish from under it, so the box still counts as being edited while focus sits on its own x.
+          // (With the box empty there is no x, and a blur to nothing has no relatedTarget either: two nulls
+          // must not read as "focus went to the x".)
+          if (!clearRef.current || e.relatedTarget !== clearRef.current) setFocused(false);
+        }} />
+      {showClear && (
+        <button type="button" className="suggest-clear" ref={clearRef}
+          onBlur={(e) => { if (e.relatedTarget !== own.current) setFocused(false); }}
+          // Not a Tab stop, and the press must not move focus off the input: the cursor stays so the
+          // phone keyboard stays up, and the list reopens for the now-empty box.
+          tabIndex={-1}
+          onPointerDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { onChange(''); setOpen(true); own.current?.focus(); }}>
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+            <circle cx="10" cy="10" r="9" fill="currentColor" />
+            <path d="M6.5 6.5l7 7M13.5 6.5l-7 7" stroke="var(--bg-card)" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+          </svg>
+          {/* The name is hidden TEXT, not an aria-label: a lookup by label text ("Part name") matches
+              aria-label by substring and would find this button as well as the input. */}
+          <span className="sr-only">{`Clear ${label}`}</span>
+        </button>
+      )}
       {matches.length > 0 && (
         <div className="suggest-list" role="listbox" aria-label={`${label} suggestions`}>
           {matches.map((v) => (

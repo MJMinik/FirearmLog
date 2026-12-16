@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 
 // Layer 2 -- Score reconciliation ("my official score didn't match yours -- why?").
 // On the debrief of a time-plus match (Steel / IDPA), a collapsed card lets the user
@@ -25,7 +25,7 @@ test.describe('Score reconciliation (Layer 2)', () => {
     await block.getByLabel('String 4 time (s)').fill('4.50');
     await block.getByLabel('String 5 time (s)').fill('6.00');
 
-    await page.getByRole('button', { name: 'Save match' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'Reconcile Test' })).toBeVisible();
 
     // The reconcile card is collapsed by default; reveal it.
@@ -69,7 +69,7 @@ test.describe('Score reconciliation (Layer 2)', () => {
     await block.getByLabel('String 3 time (s)').fill('4.00');
     await block.getByLabel('String 4 time (s)').fill('4.50');
     await block.getByLabel('String 5 time (s)').fill('6.00');
-    await page.getByRole('button', { name: 'Save match' }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('heading', { name: 'Average Test' })).toBeVisible();
 
     await expect(page.getByText('Average counted string: 3.75s')).toBeVisible();

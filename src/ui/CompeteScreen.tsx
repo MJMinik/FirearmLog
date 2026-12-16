@@ -458,7 +458,7 @@ export function ClassifierForm({ id, onSaved, onCancel, onDirtyChange, onSaverCh
         existingMedia={existingMedia} setExistingMedia={setExistingMedia}
         removedMedia={removedMedia} setRemovedMedia={(fn) => { setTouched(true); setRemovedMedia(fn); }}
         newFiles={newFiles} setNewFiles={(fn) => { setTouched(true); setNewFiles(fn); }} />
-      <button className="button" onClick={() => void save()}>{original ? 'Save changes' : 'Save classifier'}</button>
+      <button className="button" onClick={() => void save()}>Save</button>
       {original && (
         <div className="form-delete-group">
           <button className="button danger" onClick={() => setConfirming(true)}>Delete Classifier</button>

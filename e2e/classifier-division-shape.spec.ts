@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 
 /* D1 (picker sweep, session 139): the classifier division select on
  * CompeteScreen.tsx never carried the session-106 repair (`optionsWithStored`)
@@ -66,7 +66,7 @@ async function storedDivision(page: Page): Promise<string> {
  *  come back identical. */
 async function saveAndWaitForWrite(page: Page) {
   const before = await storedClassifier(page);
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await bottomSave(page).click();
   await expect.poll(async () => (await storedClassifier(page)).updatedAt, { timeout: 10_000 })
     .not.toBe(before.updatedAt);
 }

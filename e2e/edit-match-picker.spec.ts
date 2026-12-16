@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, topSave } from './helpers';
 
 /* A picker must be able to show what the record holds (session 106, 6 Aug 2026).
  *
@@ -101,7 +101,7 @@ async function storedDivision(page: Page): Promise<string> {
  *  have passed against a save that never happened. */
 async function saveAndWaitForWrite(page: Page) {
   const before = await storedMatch(page);
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await topSave(page).click();
   await expect.poll(async () => (await storedMatch(page)).updatedAt, { timeout: 10_000 })
     .not.toBe(before.updatedAt);
 }

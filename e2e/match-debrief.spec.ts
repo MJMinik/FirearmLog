@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 
 // Layer 1 -- the match-after debrief on the Match detail screen. We log a match
 // with two stages of clearly different hit factor, then confirm the detail view
@@ -26,7 +26,7 @@ test.describe('Match-after debrief (Layer 1)', () => {
     await blocks.nth(1).getByLabel('Points').fill('60');
     await blocks.nth(1).getByLabel('Time (s)').fill('12');
 
-    await page.getByRole('button', { name: 'Save match' }).click();
+    await bottomSave(page).click();
 
     // We land on the match detail (the debrief).
     await expect(page.getByRole('heading', { name: 'Debrief Test Match' })).toBeVisible();
@@ -54,7 +54,7 @@ test.describe('Match-after debrief (Layer 1)', () => {
     // Points is now derived (read-only) from the hits: 1A(5) + 1C(3) minor = 8.
     await expect(block.getByLabel(/^Points/)).toHaveValue('8');
 
-    await page.getByRole('button', { name: 'Save match' }).click();
+    await bottomSave(page).click();
 
     await expect(page.getByRole('heading', { name: 'Breakdown Test' })).toBeVisible();
     // Minor 1A 1C in 2s = HF 4.0; all alphas = 5.0 (+1.0).

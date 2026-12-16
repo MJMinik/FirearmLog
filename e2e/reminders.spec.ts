@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { seedDemo, gotoSection, gotoTab, barCancel } from './helpers';
+import { seedDemo, gotoSection, gotoTab, barCancel, bottomSave } from './helpers';
 
 // Reminders feature (spec §6 / §6b LOCKED). These run on both projects (desktop
 // sidebar + phone More), so the two-tier Home model and the section grouping are
@@ -27,7 +27,7 @@ async function addDateReminder(page: Page, title: string, dueOffsetDays: number,
   await main.getByLabel('Title').fill(title);
   await main.getByLabel('Due date').fill(dayOffset(dueOffsetDays));
   if (repeat !== 'none') await main.getByLabel('Repeats').selectOption(repeat);
-  await main.getByRole('button', { name: 'Save reminder' }).click();
+  await bottomSave(main).click();
   await expect(main.getByRole('heading', { name: 'Reminders' }).first()).toBeVisible();
 }
 
@@ -41,7 +41,7 @@ async function addRoundReminder(page: Page, title: string, everyRounds: number):
   // as a substring, not exact. In round mode this is the only gun picker present.
   await main.getByLabel('Which gun?').selectOption({ index: 1 }); // index 0 is the placeholder
   await main.getByLabel('Every how many rounds?').fill(String(everyRounds));
-  await main.getByRole('button', { name: 'Save reminder' }).click();
+  await bottomSave(main).click();
   await expect(main.getByRole('heading', { name: 'Reminders' }).first()).toBeVisible();
 }
 
@@ -70,7 +70,7 @@ test('a template prefills the form and saves a reminder', async ({ page }) => {
   await expect(main.getByRole('heading', { name: 'New Reminder' })).toBeVisible();
   await expect(main.getByLabel('Title')).toHaveValue('Optic battery');
   await main.getByLabel('Due date').fill(dayOffset(20));
-  await main.getByRole('button', { name: 'Save reminder' }).click();
+  await bottomSave(main).click();
 
   await expect(main.getByRole('heading', { name: 'Reminders' }).first()).toBeVisible();
   await expect(main.getByText('Optic battery')).toBeVisible();
@@ -158,4 +158,25 @@ test('the Reminders screen groups by urgency: Overdue, Coming up, Later', async 
   await expect(cardWith(page, 'Overdue').getByText('Grp Overdue')).toBeVisible();
   await expect(cardWith(page, 'Coming up').getByText('Grp Soon')).toBeVisible();
   await expect(cardWith(page, 'Later').getByText('Grp Later')).toBeVisible();
+});
+
+// Push 3, item 5 (decision 119): "Common reminders" leads in both states.
+test('with a reminder present, Common reminders is the filled button on the left and + Add reminder the outlined one', async ({ page }) => {
+  await seedDemo(page);
+  await openReminders(page);
+  await addDateReminder(page, 'Order check', 30);
+  const main = page.getByRole('main');
+  const pair = main.locator('button.button').filter({ hasText: /^(Common reminders|\+ Add reminder)$/ });
+  await expect(pair).toHaveCount(2);
+  await expect(pair.nth(0)).toHaveText('Common reminders');
+  await expect(pair.nth(0)).not.toHaveClass(/secondary/);
+  await expect(pair.nth(1)).toHaveText('+ Add reminder');
+  await expect(pair.nth(1)).toHaveClass(/secondary/);
+  // Both still open what they opened before.
+  await pair.nth(0).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Common reminders' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await pair.nth(1).click();
+  await expect(main.getByRole('heading', { name: 'New Reminder' })).toBeVisible();
 });

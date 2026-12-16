@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 
 // Phase 2 — the Speed & Accuracy TREND in Progress. Two USPSA matches with a hit
 // breakdown are enough to draw the accuracy line; the section stays hidden below that.
@@ -13,7 +13,7 @@ async function cleanMatch(page: import('@playwright/test').Page, alphas: number)
   const b = page.locator('.drill-edit').first();
   await b.getByRole('button', { name: '+ Add hit breakdown (A/C/D/miss)' }).click();
   await b.getByLabel('Alphas (A)', { exact: true }).fill(String(alphas));
-  await page.getByRole('button', { name: 'Save match' }).click();
+  await bottomSave(page).click();
   await expect(page.getByRole('heading', { name: `Trend ${alphas}` })).toBeVisible();
 }
 

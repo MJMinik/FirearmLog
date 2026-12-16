@@ -470,10 +470,10 @@ export function GunForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }:
       </div>
 
       {/* Session 59 #1 (Michael): the form's two completion buttons say the
-          same word now — navbar "Save" + bottom "Save gun" — one action, one
+          same word now — navbar "Save" + bottom "Save" — one action, one
           vocabulary. Both stay: the bottom is the thumb-reach finish on a
           long phone form (rule 4), the navbar is the app-wide convention. */}
-      <button className="button" onClick={() => void save()}>{editing ? 'Save changes' : 'Save gun'}</button>
+      <button className="button" onClick={() => void save()}>Save</button>
 
       {/* F7: the prompt lives BELOW the save button, so its appearing
           mid-typing can never shove the save button out from under a tap. */}

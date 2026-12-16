@@ -1773,7 +1773,7 @@ export function MatchForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange 
       </div>
 
       <button className="button" disabled={saving} onClick={() => void save()}>
-        {saving ? 'Saving…' : editing ? 'Save changes' : 'Save match'}
+        {saving ? 'Saving…' : 'Save'}
       </button>
 
     </div>

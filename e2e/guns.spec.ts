@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedDemo, gotoSection } from './helpers';
+import { seedDemo, gotoSection, bottomSave } from './helpers';
 
 test.describe('Guns', () => {
   test('the demo populates the Guns list and each gun opens', async ({ page }) => {
@@ -30,7 +30,7 @@ test.describe('Guns', () => {
     const name = `E2E Test Pistol ${Date.now()}`;
     await page.getByRole('textbox', { name: 'What this Gun is called' }).fill(name);
     await page.getByRole('textbox', { name: 'Caliber' }).fill('9mm');
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
 
     // Lands on the new gun's detail, showing its name.
     await expect(page.getByText(name)).toBeVisible();
@@ -59,7 +59,7 @@ test.describe('Guns', () => {
 
     // F7 regression: with prompt/confirmation present, Save gun still lands.
     await page.getByRole('textbox', { name: 'Caliber' }).fill('9mm');
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
     await expect(page.getByRole('button', { name: 'Retire or remove this gun…' })).toBeVisible();
   });
 

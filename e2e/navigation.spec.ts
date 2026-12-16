@@ -68,6 +68,41 @@ test.describe('Navigation: the lit item', () => {
     await expect(nav(page).locator('button[aria-current="page"]').filter({ visible: true })).toHaveText('Log');
   });
 
+  // Push 3, item 4 (decision 117): on the phone the tab you came from stays lit inside a section opened from it.
+  test('phone: Home stays lit inside a section opened from a Home link, and it is the only lit tab', async ({ page }) => {
+    test.skip(isDesktop(page), 'the phone layout');
+    await seedDemo(page);
+    await gotoTab(page, 'Home');
+    await page.getByRole('main').getByRole('button', { name: /^Back up your data/ }).click();
+    await expect(page.getByRole('heading', { name: 'Sync & Backup' }).first()).toBeVisible();
+    const lit = nav(page).locator('button[aria-current="page"]').filter({ visible: true });
+    await expect(lit).toHaveCount(1);
+    await expect(lit).toHaveText('Home');
+    await expect(nav(page).locator('button.active').filter({ visible: true })).toHaveCount(1);
+  });
+
+  test('phone: from inside a section opened from Home, tapping another tab lights that tab alone', async ({ page }) => {
+    test.skip(isDesktop(page), 'the phone layout');
+    await seedDemo(page);
+    await gotoTab(page, 'Home');
+    await page.getByRole('main').getByRole('button', { name: /^Back up your data/ }).click();
+    await expect(page.getByRole('heading', { name: 'Sync & Backup' }).first()).toBeVisible();
+    await gotoTab(page, 'Compete');
+    await expect(nav(page).locator('button[aria-current="page"]').filter({ visible: true })).toHaveText('Compete');
+  });
+
+  test('desktop: the same Home link lights only its own sidebar row, and Home goes dark', async ({ page }) => {
+    test.skip(!isDesktop(page), 'desktop-only surface');
+    await seedDemo(page);
+    await gotoTab(page, 'Home');
+    await page.getByRole('main').getByRole('button', { name: /^Back up your data/ }).click();
+    await expect(page.getByRole('heading', { name: 'Sync & Backup' }).first()).toBeVisible();
+    const lit = nav(page).locator('button[aria-current="page"]').filter({ visible: true });
+    await expect(lit).toHaveCount(1);
+    await expect(lit).toHaveText('Sync & Backup');
+    await expect(nav(page).getByRole('button', { name: 'Home' }).first()).not.toHaveAttribute('aria-current', 'page');
+  });
+
   test('desktop: opening Guns lights only the Guns sidebar row', async ({ page }) => {
     test.skip(!isDesktop(page), 'desktop-only surface');
     await seedDemo(page);

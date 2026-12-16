@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { seedDemo, gotoTab } from './helpers';
+import { seedDemo, gotoTab, bottomSave } from './helpers';
 
 // Session 135 (26 Aug 2026). Michael reported the debrief's stage heading
 // breaking in half at phone width whenever a Weakest/Strongest badge was
@@ -41,7 +41,7 @@ async function logTwoStageMatch(page: Page, name: string): Promise<void> {
   await blocks.nth(0).getByLabel('Time (s)').fill('8');
   await blocks.nth(1).getByLabel('Points').fill('60');
   await blocks.nth(1).getByLabel('Time (s)').fill('12');
-  await page.getByRole('button', { name: 'Save match' }).click();
+  await bottomSave(page).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
 }
 

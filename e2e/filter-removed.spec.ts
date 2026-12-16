@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { seedDemo, gotoTab, gotoSection } from './helpers';
+import { seedDemo, gotoTab, gotoSection, bottomSave } from './helpers';
 
 /* D9 (session 141 UI-lows batch): "a filter that names a deleted item reads
  * 'All ...' while it keeps filtering." Every select this can happen to now
@@ -111,7 +111,7 @@ test.describe('D9: a filter naming a deleted item reads "(removed)", not "All ..
     await gotoSection(page, 'Guns');
     await page.getByRole('button', { name: '+ Add Gun' }).click();
     await page.getByRole('textbox', { name: 'What this Gun is called' }).fill(gunName);
-    await page.getByRole('button', { name: 'Save gun', exact: true }).click();
+    await bottomSave(page).click();
     await expect(page.getByText(gunName)).toBeVisible();
 
     // Filter the Log by this gun.
