@@ -218,8 +218,8 @@ export function laterReminders(views: ReminderView[]): ReminderView[] {
 }
 
 /**
- * Everything that isn't on the active ladder — the Done section on the Reminders
- * screen. Deliberately level-based, not enabled-based: it catches paused/finished
+ * Everything that isn't on the active ladder — the reminders the Completed
+ * section's "Not running" group draws from. Deliberately level-based, not enabled-based: it catches paused/finished
  * reminders AND any record that can't be measured (a round-count reminder whose
  * gun left the log, a record missing its date/interval), so a stored reminder is
  * NEVER invisible and unreachable — it always has a row with a working Delete.
@@ -229,7 +229,7 @@ export function inactiveReminders(views: ReminderView[]): ReminderView[] {
 }
 
 /**
- * The Done-section sub-line for an inactive reminder, in plain range language.
+ * The "Not running" sub-line for an inactive reminder, in plain range language.
  * `gunResolved` = the reminder's gun (if it names one) still exists in the log.
  */
 export function inactiveNote(r: Reminder, gunResolved: boolean): string {
@@ -279,18 +279,26 @@ export function homeComingUp(
  *    rolls past today), so "mark one done and a repeating date rolls forward"
  *    stays true no matter when the shooter does the work.
  *  - one-off date: pause it (enabled=false) so it drops off the active ladder but
- *    stays in the Done section, re-enable-able.
- * Always stamps lastDoneDate.
+ *    stays in the Completed section (its Not running group), and "Run it
+ *    again" can turn it back on.
+ * Always stamps lastDoneDate. When `opts.completions` is given (the planner in
+ * lib/reminderCompleted.ts works it out), the patch also carries that list, so
+ * the `completions` key is created by the FIRST Mark done after it shipped.
  */
-export function completionPatch(r: Reminder, ctx: ReminderContext): Partial<Reminder> {
+export function completionPatch(
+  r: Reminder,
+  ctx: ReminderContext,
+  opts?: { completions?: string[] },
+): Partial<Reminder> {
   const today = ctx.today;
+  const extra: Partial<Reminder> = opts?.completions ? { completions: opts.completions } : {};
   if (r.trigger === 'rounds') {
     const rounds = r.firearmId ? ctx.roundsForGun(r.firearmId) : null;
-    return { lastDoneDate: today, baselineRounds: rounds ?? r.baselineRounds ?? 0 };
+    return { lastDoneDate: today, baselineRounds: rounds ?? r.baselineRounds ?? 0, ...extra };
   }
   if (r.repeat && r.repeat !== 'none' && r.dueDate) {
     const next = advanceDueDate(r.dueDate, r.repeat, r.repeatMonths ?? null, today);
-    return { lastDoneDate: today, dueDate: next ?? r.dueDate };
+    return { lastDoneDate: today, dueDate: next ?? r.dueDate, ...extra };
   }
-  return { lastDoneDate: today, enabled: false };
+  return { lastDoneDate: today, enabled: false, ...extra };
 }

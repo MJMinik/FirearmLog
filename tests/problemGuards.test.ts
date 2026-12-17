@@ -38,6 +38,7 @@ test('a blocked save brings its message into view only through revealProblem, ne
     'MagPartsRow.tsx': { count: 1, why: 'keeps an opened menu on screen' },
     'screens.tsx': { count: 2, why: 'keeps an opened row menu on screen' },
     'NumbersGuide.tsx': { count: 1, why: 'scroll to the linked section of the reference' },
+    'OpticsScreen.tsx': { count: 1, why: 'jump to the optic opened from a battery row in Reminders, Completed' },
     'PractiScoreImport.tsx': { count: 3, why: 'results-import review boxes, not a form save' },
     'ProgressScreen.tsx': { count: 1, why: 'jump to the accuracy card from a link' },
     'TempoScreen.tsx': { count: 1, why: 'keeps the Start control in view' },

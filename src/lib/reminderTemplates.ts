@@ -123,3 +123,23 @@ export function getReminderTemplate(key: string | null | undefined): ReminderTem
   if (!key) return undefined;
   return REMINDER_TEMPLATES.find((t) => t.key === key);
 }
+
+/**
+ * The Gun Maintenance kind(s) a reminder writes when it is marked done on a gun
+ * in the log (REMINDERS_COMPLETED spec, section 3). Decided by STARTER ORIGIN
+ * (`templateKey`), never by the title, so renaming a starter reminder cannot
+ * change which counter it resets and a hand-written title can never match one.
+ *
+ *   recoil-spring -> recoil_spring
+ *   deep-clean    -> deep_clean AND annual_inspection (one job, two counters)
+ *   mag-springs   -> mag_springs (resets nothing, and touches no magazine)
+ *   anything else, and every custom reminder -> other (resets nothing)
+ */
+export function maintenanceKindsForTemplate(templateKey: string | null | undefined): string[] {
+  switch (templateKey) {
+    case 'recoil-spring': return ['recoil_spring'];
+    case 'deep-clean': return ['deep_clean', 'annual_inspection'];
+    case 'mag-springs': return ['mag_springs'];
+    default: return ['other'];
+  }
+}

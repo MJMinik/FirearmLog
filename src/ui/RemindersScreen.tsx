@@ -5,20 +5,25 @@
 import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScreenLoading, ScreenError } from './ScreenState.tsx';
-import type { Firearm, Match, Optic, Reminder, Session } from '../lib/types.ts';
-import { deleteOne, getAll, getOne, putOne } from '../lib/db.ts';
+import type { Firearm, MaintenanceEntry, Match, Optic, Reminder, Session } from '../lib/types.ts';
+import { deleteOne, getAll, getOne, putMany, putOne } from '../lib/db.ts';
 import { activeOnly } from '../lib/softDelete.ts';
-import { todayKey } from '../lib/dates.ts';
+import { formatDayKey, todayKey } from '../lib/dates.ts';
 import { newId } from '../lib/id.ts';
 import { stampNew, stampUpdate } from '../lib/stamps.ts';
 import { roundsForFirearm } from '../lib/stats.ts';
 import { ownedGuns } from '../lib/gunStatus.ts';
 import { reminderGovernsOptic } from '../lib/opticBattery.ts';
-import { hasBatteryLogEntry, safeBatteryLog } from '../lib/optics.ts';
+import {
+  BATTERY_PROVENANCE_NOTE, COMPLETED_PAGE, buildCompleted, completedDateLabel, isFinishedOneOff, lastDoneCovered, linkedOpticFor, markDoneLogLine,
+  planMarkDone, validCompletions,
+} from '../lib/reminderCompleted.ts';
+import type { CompletedRow } from '../lib/reminderCompleted.ts';
+import { safeBatteryLog } from '../lib/optics.ts';
 import { shouldStampNewOpticLink } from './reminderOpticLink.ts';
 import {
   buildReminderContext, comingUpReminders, completionPatch, dueReminders,
-  inactiveNote, inactiveReminders, laterReminders, reminderViews,
+  inactiveNote, isRealDayKey, laterReminders, reminderViews,
 } from '../lib/reminders.ts';
 import type { ReminderView } from '../lib/reminders.ts';
 import { REMINDER_TEMPLATES, getReminderTemplate } from '../lib/reminderTemplates.ts';
@@ -31,6 +36,9 @@ import { revealProblem } from './revealProblem.ts';
 import { ConfirmSheet, Sheet } from './Sheet.tsx';
 import { Icon } from './Icon.tsx';
 import type { View } from './nav.ts';
+
+/** Shown when a button's fresh read finds the reminder gone (deleted in another tab, or a backup loaded). */
+const GONE_MESSAGE = 'This reminder is no longer in your log.';
 
 /** The stored shape minus the stamps stampNew/stampUpdate add. */
 type ReminderFields = Omit<Reminder, 'id' | 'createdAt' | 'updatedAt'>;
@@ -57,6 +65,16 @@ function ReminderRow({ v, onTap }: { v: ReminderView; onTap: () => void }) {
   );
 }
 
+/** What was open on this screen when it was last left, kept on its own history entry (the pattern
+ *  DrillsScreen uses), so Back from a Completed row returns with Completed open, Show all kept, and the
+ *  page tall enough for the saved scroll position to land on the row. Both false on a fresh visit. */
+function rememberedCompleted(): { open: boolean; all: boolean } {
+  try {
+    const st = history.state as { remindersCompletedOpen?: unknown; remindersShowAll?: unknown } | null;
+    return { open: st?.remindersCompletedOpen === true, all: st?.remindersShowAll === true };
+  } catch { return { open: false, all: false }; }
+}
+
 export function RemindersScreen({ refreshKey, onBack, open }: {
   refreshKey: number; onBack: () => void; open: (v: View) => void;
 }) {
@@ -64,11 +82,20 @@ export function RemindersScreen({ refreshKey, onBack, open }: {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [optics, setOptics] = useState<Optic[]>([]);
+  const [maintenance, setMaintenance] = useState<MaintenanceEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [picking, setPicking] = useState(false);
-  const [showDone, setShowDone] = useState(false);
+  // Completed is collapsed until asked for, and shows the newest COMPLETED_PAGE rows until "Show all".
+  const [showCompleted, setShowCompleted] = useState(() => rememberedCompleted().open);
+  const [showAllCompleted, setShowAllCompleted] = useState(() => rememberedCompleted().all);
+  const remember = () => {
+    try {
+      history.replaceState({ ...(history.state as object | null), remindersCompletedOpen: showCompleted, remindersShowAll: showAllCompleted }, '');
+    } catch { /* history unavailable: Back still works, just from the top */ }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -76,12 +103,15 @@ export function RemindersScreen({ refreshKey, onBack, open }: {
     void Promise.all([
       getAll<Firearm>('firearms'), getAll<Session>('sessions'),
       getAll<Match>('matches'), getAll<Reminder>('reminders'),
-    ]).then(([f, s, m, r]) => {
+      getAll<Optic>('optics'), getAll<MaintenanceEntry>('maintenance'),
+    ]).then(([f, s, m, r, o, ma]) => {
       if (!alive) return;
       setFirearms(f);
       setSessions(activeOnly(s)); // trashed sessions don't count toward round totals
       setMatches(m);
       setReminders(r);
+      setOptics(o);
+      setMaintenance(ma);
       setLoaded(true);
     }).catch(() => { if (alive) setError(true); });
     return () => { alive = false; };
@@ -95,13 +125,78 @@ export function RemindersScreen({ refreshKey, onBack, open }: {
   const due = dueReminders(views);
   const soon = comingUpReminders(views);
   const later = laterReminders(views);
-  // Level-based on purpose: Done also catches a reminder that can't be measured
-  // any more (e.g. its gun was deleted before the cascade existed, or arrived in
-  // a restored backup) — every stored reminder ALWAYS has a reachable row.
-  const done = inactiveReminders(views);
+  // Completed: every finished piece of work, newest first, plus the "Not running" group. The group is
+  // level-based on purpose: it also catches a reminder that can't be measured any more (e.g. its gun was
+  // deleted before the cascade existed, or arrived in a restored backup) and any off-ladder reminder with
+  // no row above that opens it, so every stored reminder ALWAYS has a reachable row with a Delete.
+  const completed = buildCompleted({
+    reminders, views, firearms, optics, maintenance, sessions, matches, today: ctx.today,
+  });
+  const hasCompleted = completed.rows.length > 0 || completed.notRunning.length > 0;
+  const shownRows = showAllCompleted ? completed.rows : completed.rows.slice(0, COMPLETED_PAGE);
   const activeCount = due.length + soon.length + later.length;
 
-  const openForm = (id?: string) => open({ kind: 'reminder-form', id });
+  const openForm = (id?: string) => { remember(); open({ kind: 'reminder-form', id }); };
+  // A row opens what it is about: the reminder behind it, else the entry itself, else the optic.
+  const openRow = (row: CompletedRow) => {
+    const t = row.tap;
+    if (t.to === 'reminder') openForm(t.id);
+    else if (t.to === 'maintenance') { remember(); open({ kind: 'maint-form', gunId: t.gunId, id: t.id, fromReminders: true }); }
+    else { remember(); open({ kind: 'optics', opticId: t.opticId }); }
+  };
+
+  const completedCard = hasCompleted && (
+    <div className="card">
+      <h2 className="disclosure-h2">
+        <button className="row-tap" onClick={() => setShowCompleted((o) => !o)} aria-expanded={showCompleted}>
+          <span className="label">Completed</span>
+          <span className="value"><Icon name={showCompleted ? 'chevronDown' : 'chevronRight'} size={16} /></span>
+        </button>
+      </h2>
+      {showCompleted && shownRows.map((row) => (
+        <button className="row-tap" key={row.key} onClick={() => openRow(row)} style={{ alignItems: 'baseline' }}>
+          <span className="label">{row.label}</span>
+          {/* The value column stacks: the date (with the chevron, so it can never wrap alone) on the title's
+              first line, and "at N rounds" beneath it. The title keeps the rest of the width. */}
+          <span className="value">
+            {row.date
+              ? (
+                <>
+                  <span style={{ display: 'block', whiteSpace: 'nowrap' }}>{completedDateLabel(row.date)}{' ›'}</span>
+                  {row.rounds !== null && <span style={{ display: 'block' }}>at {row.rounds.toLocaleString()} rounds</span>}
+                </>
+              )
+              : <span style={{ display: 'block' }}>{row.rounds !== null ? `at ${row.rounds.toLocaleString()} rounds` : ''}{' ›'}</span>}
+          </span>
+        </button>
+      ))}
+      {showCompleted && completed.rows.length > COMPLETED_PAGE && (
+        <button className="button secondary" style={{ marginTop: 8 }} aria-expanded={showAllCompleted}
+          onClick={() => setShowAllCompleted((o) => !o)}>
+          {showAllCompleted ? 'Show fewer' : `Show all ${completed.rows.length}`}
+        </button>
+      )}
+      {showCompleted && completed.notRunning.length > 0 && (
+        <>
+          <h3 className={completed.rows.length > 0 ? 'checklist-section-title card-section-break' : 'checklist-section-title'}>Not running</h3>
+          {completed.notRunning.map((v) => {
+            const r = v.reminder;
+            const label = v.gunName ? `${v.gunName}: ${r.title}` : r.title;
+            const gunResolved = r.firearmId ? v.gunName !== undefined : true;
+            return (
+              <button className="row-tap" key={r.id} onClick={() => openForm(r.id)}>
+                <span className="label">
+                  {label}
+                  <div className="row-sub">{inactiveNote(r, gunResolved)}</div>
+                </span>
+                <span className="badge info">{r.enabled === false ? 'Off' : 'Note'}</span>
+              </button>
+            );
+          })}
+        </>
+      )}
+    </div>
+  );
 
   return (
     <div className="screen">
@@ -118,6 +213,7 @@ export function RemindersScreen({ refreshKey, onBack, open }: {
             <button className="button" onClick={() => setPicking(true)}>Common reminders</button>
             <button className="button secondary" onClick={() => openForm()}>+ Add your own</button>
           </div>
+          {completedCard}
         </>
       ) : (
         <>
@@ -126,8 +222,8 @@ export function RemindersScreen({ refreshKey, onBack, open }: {
             <button className="button secondary" style={{ flex: 1 }} onClick={() => openForm()}>+ Add reminder</button>
           </div>
 
-          {activeCount === 0 && done.length > 0 && (
-            <p className="report-note">Nothing coming due right now. Your finished reminders are in Done below.</p>
+          {activeCount === 0 && hasCompleted && (
+            <p className="report-note">Nothing coming due right now. Your finished reminders are in Completed below.</p>
           )}
 
           {due.length > 0 && (
@@ -149,31 +245,7 @@ export function RemindersScreen({ refreshKey, onBack, open }: {
             </div>
           )}
 
-          {done.length > 0 && (
-            <div className="card">
-              <button className="row-tap" onClick={() => setShowDone((o) => !o)} aria-expanded={showDone}>
-                <span className="label">
-                  Done
-                  <div className="row-sub">{done.length} not running right now</div>
-                </span>
-                <span className="value"><Icon name={showDone ? 'chevronDown' : 'chevronRight'} size={16} /></span>
-              </button>
-              {showDone && done.map((v) => {
-                const r = v.reminder;
-                const label = v.gunName ? `${v.gunName}: ${r.title}` : r.title;
-                const gunResolved = r.firearmId ? v.gunName !== undefined : true;
-                return (
-                  <button className="row-tap" key={r.id} onClick={() => openForm(r.id)}>
-                    <span className="label">
-                      {label}
-                      <div className="row-sub">{inactiveNote(r, gunResolved)}</div>
-                    </span>
-                    <span className="badge info">{r.enabled === false ? 'Off' : 'Note'}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {completedCard}
         </>
       )}
 
@@ -214,6 +286,19 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
   const [sessions, setSessions] = useState<Session[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [optics, setOptics] = useState<Optic[]>([]);
+  // True once the gear load above succeeded: the line above Mark done names a gun and an optic, so it
+  // waits for them rather than say "nothing is added to your logs" for a moment.
+  const [maintenance, setMaintenance] = useState<MaintenanceEntry[]>([]);
+  const [gearReady, setGearReady] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const [rerunning, setRerunning] = useState(false);
+  const [rerunDate, setRerunDate] = useState('');
+  const [rerunProblem, setRerunProblem] = useState<SaveProblem>(null);
+  const [removingDate, setRemovingDate] = useState<string | null>(null);
+  const [removedTick, setRemovedTick] = useState(0);
+  const completedDatesHeadingRef = useRef<HTMLHeadingElement>(null);
+  const pageTitleRef = useRef<HTMLHeadingElement>(null);
+  const rerunFieldRef = useRef<HTMLInputElement>(null);
 
   const [title, setTitle] = useState(tpl?.title ?? '');
   const [notes, setNotes] = useState(tpl?.notes ?? '');
@@ -242,9 +327,10 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
     let alive = true;
     void Promise.all([
       getAll<Firearm>('firearms'), getAll<Session>('sessions'), getAll<Match>('matches'), getAll<Optic>('optics'),
-    ]).then(([f, s, m, o]) => {
+      getAll<MaintenanceEntry>('maintenance'),
+    ]).then(([f, s, m, o, ma]) => {
       if (!alive) return;
-      setFirearms(f); setSessions(activeOnly(s)); setMatches(m); setOptics(o);
+      setFirearms(f); setSessions(activeOnly(s)); setMatches(m); setOptics(o); setMaintenance(ma); setGearReady(true);
     }).catch(() => { /* the picker just stays empty — never block the form */ });
     return () => { alive = false; };
   }, []);
@@ -268,6 +354,13 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
     }).catch(() => { if (alive) setRecordReady(true); });
     return () => { alive = false; };
   }, [id]);
+
+  // The date is gone, so focus moves to the list it left (or the page title once the list is empty)
+  // rather than falling back to the top of the page.
+  useEffect(() => {
+    if (removedTick === 0) return;
+    (completedDatesHeadingRef.current ?? pageTitleRef.current)?.focus();
+  }, [removedTick]);
 
   // Dirty tracking (F3 parity with the record forms): snapshot the fields once the
   // record is ready, then report any change so leaving prompts Discard-changes?.
@@ -344,14 +437,15 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
         : null;
     }
     if (!original) return null;
-    if (original.opticId) return optics.find((o) => o.id === original.opticId) ?? null;
-    if (original.opticId === null) return null; // deliberately unlinked
-    const gunOptics = optics.filter((o) => o.firearmId === original.firearmId);
-    return gunOptics.length === 1 && reminderGovernsOptic(original, gunOptics[0], 1) ? gunOptics[0] : null;
+    // One rule for the form, Mark done and the Completed list (lib/reminderCompleted.ts): an explicit
+    // link, or the legacy match; opticId === null is a deliberate "not this one" and never links.
+    return linkedOpticFor(original, optics);
   }
   const linkedOptic = resolveLinkedOptic();
 
   async function persistForm(): Promise<boolean> {
+    // A Mark done or Run it again is mid-write: a Save now would write an older copy over it.
+    if (marking) return false;
     const p = saveProblem();
     if (p) {
       setProblem((prev) => blocked(prev, p));
@@ -425,40 +519,63 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
   async function save() { if (await persistForm()) onSaved(); }
 
   async function markDone() {
-    if (!original) return;
-    const ctx = buildReminderContext(firearms, sessions, matches, todayKey());
-    const patch = completionPatch(original, ctx);
+    if (!original || marking) return;
+    // The tap writes the SAVED reminder; unsaved edits on screen would be dropped, so it asks first.
+    if (isDirty) { block('Save your changes first, then open this reminder again to mark it done.'); return; }
+    setMarking(true);
+    try {
+      await markDoneNow(original);
+    } finally {
+      setMarking(false);
+    }
+  }
+
+  async function markDoneNow(saved: Reminder) {
+    // Today is read ONCE per tap and used for every write below.
     const today = todayKey();
-    const provenanceNote = 'Marked done from the reminder';
-    // Decision 1-A: marking a GOVERNING reminder done also writes the fact
-    // into the optic's battery log — dated today, with a note that says
-    // exactly what happened so the log never claims a change the owner
-    // didn't actually make. Write order (spec §4): the fact (the optic)
-    // first, then the schedule (the reminder) — same order the Log Battery
-    // Change sheet uses, for the same reason.
+    // Read the log as it is right now (not as it was when this screen opened): the plan has to see an
+    // entry a retried tap, or the shooter's own hand, already wrote today.
+    let fresh: { f: Firearm[]; s: Session[]; m: Match[]; o: Optic[]; ma: MaintenanceEntry[]; r: Reminder | undefined };
+    try {
+      const [f, s, m, o, ma, r] = await Promise.all([
+        getAll<Firearm>('firearms'), getAll<Session>('sessions'), getAll<Match>('matches'),
+        getAll<Optic>('optics'), getAll<MaintenanceEntry>('maintenance'), getOne<Reminder>('reminders', saved.id),
+      ]);
+      fresh = { f, s: activeOnly(s), m, o, ma, r };
+    } catch (e) {
+      block(e instanceof Error
+        ? `Your log couldn't be read, so this reminder wasn't marked done: ${e.message}`
+        : "Your log couldn't be read, so this reminder wasn't marked done.");
+      return;
+    }
+    if (!fresh.r) { block(GONE_MESSAGE); return; }
+    // The SAVED reminder decides what is written, never unsaved edits on screen.
+    const reminder = fresh.r;
+    const plan = planMarkDone({ reminder, today, firearms: fresh.f, optics: fresh.o, maintenance: fresh.ma });
+    const ctx = buildReminderContext(fresh.f, fresh.s, fresh.m, today);
+    const patch = completionPatch(reminder, ctx, { completions: plan.completions });
+    // Write order: the FACT first, the SCHEDULE second. If the fact can't be saved the reminder is not
+    // marked done, and the screen says so (never a silent failure, never a dead button).
     //
-    // Unlike that sheet's reminder write, THIS write is never swallowed:
-    // if the log entry can't be saved, the reminder must not silently
-    // advance on the strength of a fact that never actually landed. So on
-    // failure this bails out BEFORE touching the reminder, using the same
-    // visible error surface every other problem on this form uses (never a
-    // silent failure, never a dead button, never an uncaught rejection) —
-    // and the shooter can just tap Mark done again once whatever went wrong
-    // is fixed.
-    if (linkedOptic) {
+    // A reminder that governs an optic also writes the fact into that optic's battery log (decision 1-A),
+    // and ONLY there: never a maintenance entry. It is never swallowed: the reminder must not silently
+    // advance on the strength of a fact that never landed, so on failure this bails out BEFORE touching
+    // the reminder and the shooter can just tap Mark done again.
+    // What this tap has already written, so the form's own copy of the log can be brought up to date if the
+    // reminder write below fails (the line above Mark done must then be true for the retry).
+    let wroteEntries: MaintenanceEntry[] = [];
+    let wroteOptic: Optic | null = null;
+    if (plan.kind === 'optic') {
       try {
-        // Finding F-4 (audit round 3): re-read fresh, and skip the write
-        // entirely if today's provenance entry is ALREADY there. A PRIOR tap
-        // can have written the optic successfully and then failed on the
-        // reminder write below (see the second try/catch) — the advice in
-        // that failure message is "tap Mark done again", and without this
-        // check that retry would append a SECOND, byte-identical entry for
-        // the same day.
-        const freshOptic = await getOne<Optic>('optics', linkedOptic.id);
-        const base = freshOptic ?? linkedOptic;
-        if (!hasBatteryLogEntry(base.batteryLog, today, provenanceNote)) {
-          const entry = { date: today, notes: provenanceNote };
-          await putOne('optics', stampUpdate({ ...base, batteryLog: [...safeBatteryLog(base.batteryLog), entry] }, Date.now()));
+        // Finding F-4 (audit round 3): skip the write if today's provenance entry is ALREADY there (the
+        // plan reads it from the log as it is now). A prior tap can have written the optic and then failed
+        // on the reminder write below, and the advice in that failure message is "tap Mark done again":
+        // without this the retry would append a SECOND, byte-identical entry for the same day.
+        const base = fresh.o.find((o) => o.id === plan.opticId);
+        if (base && !plan.opticLogged) {
+          const entry = { date: today, notes: BATTERY_PROVENANCE_NOTE };
+          wroteOptic = stampUpdate({ ...base, batteryLog: [...safeBatteryLog(base.batteryLog), entry] }, Date.now());
+          await putOne('optics', wroteOptic);
         }
       } catch (e) {
         block(e instanceof Error
@@ -466,19 +583,37 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
           : "The battery log entry couldn't be saved, so this reminder wasn't marked done either.");
         return;
       }
+    } else if (plan.maintenance.length > 0) {
+      // Gun Maintenance entries, in ONE transaction: all land or none do, so a pair can never be left
+      // half written. The plan already applied both guards, so a retried tap writes nothing twice.
+      try {
+        const now = Date.now();
+        const stamped = plan.maintenance.map((w) => stampNew(w, newId('ma'), now));
+        await putMany('maintenance', stamped);
+        wroteEntries = stamped;
+      } catch (e) {
+        const what = plan.maintenance.length > 1 ? 'entries' : 'entry';
+        block(e instanceof Error
+          ? `The Gun Maintenance ${what} couldn't be saved, so this reminder wasn't marked done either: ${e.message}`
+          : `The Gun Maintenance ${what} couldn't be saved, so this reminder wasn't marked done either.`);
+        return;
+      }
     }
-    // Finding F-4 (audit round 3): this write was previously unwrapped — a
-    // rejection here surfaced as a generic global error, left the log entry
-    // written but the reminder NOT marked done (the write order above means
-    // the fact always lands first), and gave no path back except retrying
-    // the whole tap. Wrapped the same visible way as every other write on
-    // this form, worded for the state it actually leaves.
+    // The schedule. Finding F-4 (audit round 3): wrapped the same visible way as every other write on this
+    // form, worded for the state it actually leaves (the fact always lands first).
     try {
-      await putOne('reminders', stampUpdate({ ...original, ...patch }, Date.now()));
+      await putOne('reminders', stampUpdate({ ...reminder, ...patch }, Date.now()));
     } catch (e) {
+      const op = wroteOptic as Optic | null;
+      if (wroteEntries.length > 0) setMaintenance([...fresh.ma, ...wroteEntries]);
+      if (op) setOptics(fresh.o.map((o) => (o.id === op.id ? op : o)));
+      const wrote = plan.kind === 'optic' && !plan.opticLogged ? 'The battery log entry was saved, but this'
+        : plan.maintenance.length > 1 ? 'The Gun Maintenance entries were saved, but this'
+        : plan.maintenance.length === 1 ? 'The Gun Maintenance entry was saved, but this'
+        : 'This';
       block(e instanceof Error
-        ? `The battery log entry was saved, but this reminder couldn't be marked done: ${e.message}. It's still due — tap Mark done again.`
-        : "The battery log entry was saved, but this reminder couldn't be marked done. It's still due — tap Mark done again.");
+        ? `${wrote} reminder couldn't be marked done: ${e.message}. It hasn't moved; tap Mark done again.`
+        : `${wrote} reminder couldn't be marked done. It hasn't moved; tap Mark done again.`);
       return;
     }
     onDirtyChange?.(false);
@@ -490,6 +625,69 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
     onDirtyChange?.(false);
     await putOne('reminders', stampUpdate({ ...original, enabled: true }, Date.now()));
     onSaved();
+  }
+
+  // "Run it again" on a finished one-off: asks for a new due date, then turns the reminder back on.
+  function openRerun() {
+    if (isDirty) { block('Save your changes first, then open this reminder again to run it again.'); return; }
+    setRerunDate('');
+    setRerunProblem(null);
+    setRerunning(true);
+  }
+
+  async function runAgain() {
+    if (!original || marking) return;
+    if (!rerunDate || !isRealDayKey(rerunDate)) {
+      setRerunProblem((prev) => blocked(prev, { field: 'rerun', message: 'Pick the new due date.' }));
+      revealProblem('reminder-rerun-err', { focus: () => rerunFieldRef.current });
+      return;
+    }
+    setRerunProblem(null);
+    setMarking(true);
+    try {
+      const saved = await getOne<Reminder>('reminders', original.id);
+      if (!saved) { setRerunning(false); block(GONE_MESSAGE); return; }
+      await putOne('reminders', stampUpdate({ ...saved, enabled: true, dueDate: rerunDate }, Date.now()));
+    } catch (e) {
+      setRerunning(false);
+      block(e instanceof Error
+        ? `This reminder couldn't be turned back on: ${e.message}`
+        : "This reminder couldn't be turned back on.");
+      return;
+    } finally {
+      setMarking(false);
+    }
+    onDirtyChange?.(false);
+    onSaved();
+  }
+
+  // Remove ONE date from the Completed dates list. Only that list changes (and lastDoneDate, when the
+  // removed date was the one it shows): no log entry is touched.
+  async function removeCompletedDate() {
+    const date = removingDate;
+    setRemovingDate(null);
+    if (!original || date === null) return;
+    try {
+      const saved = await getOne<Reminder>('reminders', original.id);
+      if (!saved) { block(GONE_MESSAGE); return; }
+      // A list that is no longer a list was changed elsewhere: write nothing rather than create one.
+      if (!Array.isArray(saved.completions)) { block("That date couldn't be removed."); return; }
+      const kept = saved.completions.filter((d) => d !== date);
+      // lastDoneDate follows the list: when the removed date was the one it shows, it becomes the latest
+      // date still held, or nothing, in the same single write.
+      // A date a log entry still covers stays where it is: the log keeps showing it either way.
+      const lastDoneDate = saved.lastDoneDate === date && !lastDoneCovered(saved, date, maintenance, optics)
+        ? ([...validCompletions({ completions: kept })].sort().pop() ?? null)
+        : saved.lastDoneDate;
+      const next = stampUpdate({ ...saved, completions: kept, lastDoneDate }, Date.now());
+      await putOne('reminders', next);
+      setOriginal(next);
+      setRemovedTick((n) => n + 1);
+    } catch (e) {
+      block(e instanceof Error
+        ? `That date couldn't be removed: ${e.message}`
+        : "That date couldn't be removed.");
+    }
   }
 
   async function addToCalendar() {
@@ -535,7 +733,7 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
         <button className="back-btn" onClick={onCancel}>Cancel</button>
         <button className="navbar-action" onClick={() => void save()}>Save</button>
       </Navbar>
-      <h1 className="large-title">{editing ? 'Edit Reminder' : 'New Reminder'}</h1>
+      <h1 className="large-title" ref={pageTitleRef} tabIndex={-1}>{editing ? 'Edit Reminder' : 'New Reminder'}</h1>
       <FormProblem problem={problem?.field === 'form' ? problem.message : ''} attempt={problem?.attempt ?? 0} />
 
       <div className="card">
@@ -624,17 +822,25 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
 
       <button className="button" onClick={() => void save()}>Save</button>
 
-      {editing && !paused && linkedOptic && (
-        <p className="report-note" style={{ marginTop: 8 }}>
-          Mark done also adds today's date to this optic's battery log.
+      {/* What the tap will log, for every case (spec section 3). Worked out from the SAVED reminder, and
+          only once the gear has loaded, so it never promises "nothing is added" before it knows. */}
+      {editing && !paused && original && gearReady && (
+        <p className="report-note" style={{ marginTop: 8 }} id="reminder-markdone-line">
+          {markDoneLogLine(original, planMarkDone({ reminder: original, today: todayKey(), firearms, optics, maintenance }), firearms)}
         </p>
       )}
       {editing && !paused && (
-        <button className="button secondary" style={{ marginTop: 8 }} onClick={() => void markDone()}>
+        <button className="button secondary" style={{ marginTop: 8 }} disabled={marking} onClick={() => void markDone()}
+          aria-describedby={gearReady ? 'reminder-markdone-line' : undefined}>
           Mark done
         </button>
       )}
-      {editing && paused && (
+      {editing && paused && original && isFinishedOneOff(original) && (
+        <button className="button secondary" style={{ marginTop: 8 }} onClick={openRerun}>
+          Run it again
+        </button>
+      )}
+      {editing && paused && !(original && isFinishedOneOff(original)) && (
         <button className="button secondary" style={{ marginTop: 8 }} onClick={() => void turnBackOn()}>
           Turn back on
         </button>
@@ -648,10 +854,55 @@ export function ReminderForm({ id, templateKey, firearmId: initialFirearmId, opt
           Add to Calendar
         </button>
       )}
+      {editing && original && validCompletions(original).length > 0 && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <h2 ref={completedDatesHeadingRef} tabIndex={-1}>Completed dates</h2>
+          <p className="report-note">
+            Days you marked this done that aren't kept in Gun Maintenance or a battery log. Entries in those logs are removed there.
+          </p>
+          {validCompletions(original).map((d) => (
+            <div className="row" key={d}>
+              <span className="label">{formatDayKey(d)}</span>
+              <span className="value" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <button className="icon-btn" aria-label={`Remove ${formatDayKey(d)} from Completed dates`}
+                  onClick={() => setRemovingDate(d)}>
+                  <Icon name="close" size={16} />
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       {editing && (
         <div className="form-delete-group">
           <button className="button danger" onClick={() => setConfirming(true)}>Delete Reminder</button>
         </div>
+      )}
+
+      {removingDate !== null && (
+        <ConfirmSheet
+          title="Remove this date?"
+          message={`${formatDayKey(removingDate)} is removed from this reminder's Completed dates. Your logs and gun history aren't affected.`}
+          confirmLabel="Remove Date"
+          onConfirm={() => void removeCompletedDate()}
+          onClose={() => setRemovingDate(null)}
+        />
+      )}
+
+      {rerunning && (
+        <Sheet title="Run it again" onClose={() => setRerunning(false)}>
+          <p className="report-note" style={{ marginBottom: 12 }}>
+            Pick the new due date. This reminder turns back on and comes up again on that date.
+          </p>
+          <label className={`field${rerunProblem?.field === 'rerun' ? ' invalid' : ''}`}>New due date
+            <input ref={rerunFieldRef} type="date" value={rerunDate}
+              onChange={(e) => { setRerunDate(e.target.value); if (rerunProblem) setRerunProblem(null); }}
+              aria-invalid={rerunProblem?.field === 'rerun' || undefined}
+              aria-describedby={rerunProblem?.field === 'rerun' ? 'reminder-rerun-err' : undefined} />
+          </label>
+          <FieldProblem id="reminder-rerun-err" problem={rerunProblem} field="rerun" />
+          <button className="button" style={{ marginTop: 12 }} onClick={() => void runAgain()}>Run it again</button>
+        </Sheet>
       )}
 
       {confirming && (

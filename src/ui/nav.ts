@@ -13,7 +13,9 @@ export type View =
   | { kind: 'references' }
   | { kind: 'reference-detail'; id: string }
   | { kind: 'maintenance' }
-  | { kind: 'maint-form'; gunId: string; id?: string }
+  // `fromReminders`: opened from a row in Reminders > Completed, so Save, Delete and Cancel all return there
+  // (the same idea as the session form's fromLogList).
+  | { kind: 'maint-form'; gunId: string; id?: string; fromReminders?: true }
   | { kind: 'reminders' }
   | { kind: 'reminder-form'; id?: string; templateKey?: string; firearmId?: string; opticId?: string }
   | { kind: 'malfunctions' }
@@ -26,7 +28,9 @@ export type View =
   | { kind: 'ammo-form'; id?: string }
   | { kind: 'costs' }
   | { kind: 'purchase-form'; id?: string }
-  | { kind: 'optics' }
+  // `opticId`: open the screen with that optic's card already expanded (a battery row in
+  // Reminders > Completed with no reminder behind it lands here).
+  | { kind: 'optics'; opticId?: string }
   | { kind: 'optic-form'; id?: string; firearmId?: string }
   | { kind: 'parts' }
   | { kind: 'part-form'; id?: string }
