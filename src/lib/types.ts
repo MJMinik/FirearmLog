@@ -223,6 +223,9 @@ export interface MaintenanceEntry extends BaseRecord, Imported {
   performedBy: string;
   partsReplaced: string;
   notes: string;
+  /** The reminder whose Mark done wrote this entry (REMINDERS_COMPLETED spec).
+   *  Absent on every hand-logged entry. Optional and additive. */
+  reminderId?: string;
 }
 
 export interface MalfunctionEntry extends BaseRecord, Imported {
@@ -620,6 +623,17 @@ export interface Reminder extends BaseRecord, Imported {
    * stored reminder that never had this key keeps not having it forever.
    */
   opticId?: string | null;
+  /**
+   * Completions that were NOT recorded in a log (REMINDERS_COMPLETED spec, 17
+   * Dec 2026): plain YYYY-MM-DD day keys, one per Mark done on a reminder that
+   * had nowhere else to write (no gun, a gun no longer in the log, a former
+   * gun), plus the old last-done date when the first Mark done after this
+   * shipped found no log entry covering it. Strings only, never objects, so
+   * the shape keeper needs no entry. THE PRESENCE OF THE KEY, even empty,
+   * means "history is kept from here on". Optional and additive: a reminder
+   * that never had it keeps not having it, and nothing is rewritten on load.
+   */
+  completions?: string[];
 }
 
 /**

@@ -23,8 +23,17 @@ import { FieldProblem, blocked, type SaveProblem } from './FieldProblem.tsx';
 import { revealProblem } from './revealProblem.ts';
 import { ownedGuns } from '../lib/gunStatus.ts';
 
-export function OpticsScreen({ refreshKey, onBack, openOpticForm, openReminderForm, openReminder }: {
+/** Whether the optic this screen was SENT to has already been shown, kept on its history entry. The jump runs
+ *  once; a later return keeps the saved scroll position instead (rows collapse again, as they always have). */
+function alreadyJumped(): boolean {
+  try { return (history.state as { opticsJumped?: unknown } | null)?.opticsJumped === true; } catch { return false; }
+}
+
+export function OpticsScreen({ refreshKey, openOpticId, onBack, openOpticForm, openReminderForm, openReminder }: {
   refreshKey: number; onBack: () => void;
+  // Open with this optic's card already expanded and in view (from a battery row in Reminders > Completed).
+  // An id that matches no optic is ignored: the plain list shows.
+  openOpticId?: string;
   openOpticForm: (id?: string) => void;
   openReminderForm: (opticId: string, firearmId: string) => void;
   // Session 138, Michael's tap test: the reminder row used to be display-only —
@@ -46,7 +55,8 @@ export function OpticsScreen({ refreshKey, onBack, openOpticForm, openReminderFo
   const [problem, setProblem] = useState('');
   // Audit #11: optics collapse to compact rows and expand on tap, instead of
   // every optic rendering fully expanded into a long wall.
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(() => (alreadyJumped() ? null : openOpticId ?? null));
+  const jumpTo = useRef<string | null>(alreadyJumped() ? null : openOpticId ?? null);
 
   useEffect(() => {
     let alive = true;
@@ -67,6 +77,18 @@ export function OpticsScreen({ refreshKey, onBack, openOpticForm, openReminderFo
     })();
     return () => { alive = false; };
   }, [refreshKey, localBump]);
+
+  // Once the list is on screen, bring the optic that was asked for into view. Runs once per visit.
+  useEffect(() => {
+    const id = jumpTo.current;
+    if (!id || optics.length === 0) return;
+    jumpTo.current = null;
+    try { history.replaceState({ ...(history.state as object | null), opticsJumped: true }, ''); } catch { /* ignore */ }
+    if (!optics.some((o) => o.id === id)) { setExpandedId(null); return; }
+    requestAnimationFrame(() => {
+      document.querySelector(`[data-optic-card="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' });
+    });
+  }, [optics]);
 
   if (error) return <ScreenError onRetry={() => setLocalBump((n) => n + 1)} />;
 
@@ -120,7 +142,7 @@ export function OpticsScreen({ refreshKey, onBack, openOpticForm, openReminderFo
     const open = expandedId === op.id;
     const title = [op.make, op.model].filter(Boolean).join(' ') || 'Unnamed optic';
     return (
-      <div className="card" key={op.id}>
+      <div className="card" key={op.id} data-optic-card={op.id}>
         <button className="row-tap" aria-expanded={open}
           onClick={() => setExpandedId(open ? null : op.id)}>
           <span className="label">
@@ -154,7 +176,7 @@ export function OpticsScreen({ refreshKey, onBack, openOpticForm, openReminderFo
 
             <h2 className="card-section-break">Battery Log</h2>
             {status.kind === 'reminder' && (
-              <button className="row-tap" onClick={() => openReminder(status.reminder.id)}
+              <button className="row-tap" onClick={() => { openReminder(status.reminder.id); }}
                 aria-label={`Battery reminder, ${status.detail} — opens the reminder`}>
                 <span className="label">Battery reminder</span>
                 <span className="value">{status.detail} ›</span>
@@ -192,14 +214,14 @@ export function OpticsScreen({ refreshKey, onBack, openOpticForm, openReminderFo
             </button>
             {status.kind !== 'reminder' && (
               <button className="button secondary" style={{ marginTop: 8 }}
-                onClick={() => openReminderForm(op.id, op.firearmId)}>
+                onClick={() => { openReminderForm(op.id, op.firearmId); }}>
                 Set a battery reminder
               </button>
             )}
 
             {op.notes && <p className="note-text" style={{ marginTop: 10 }}>{op.notes}</p>}
 
-            <button className="button secondary" style={{ marginTop: 10 }} onClick={() => openOpticForm(op.id)}>
+            <button className="button secondary" style={{ marginTop: 10 }} onClick={() => { openOpticForm(op.id); }}>
               Edit
             </button>
           </>
@@ -222,7 +244,7 @@ export function OpticsScreen({ refreshKey, onBack, openOpticForm, openReminderFo
       <h1 className="large-title">Optics <InfoTip title="Optics">Red dots and scopes. Track each optic, attach it to a gun, and its cost feeds Costs &amp; Purchases.</InfoTip></h1>
       <FormProblem problem={problem} />
 
-      <button className="button" onClick={() => openOpticForm()}>+ Add Optic</button>
+      <button className="button" onClick={() => { openOpticForm(); }}>+ Add Optic</button>
       {optics.length === 0 && (
         <p className="report-note">
           No optics yet. Add a red dot, scope, or other sight to track its install date, zero, and battery.

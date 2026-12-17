@@ -145,7 +145,8 @@ input, select, textarea, button { font-size: max(16px, 1rem); font-family: inher
    and did not read as a section break. The hairline + breathing room make the
    card visibly split into its sections; the label itself stays the app's
    standard (HIG grouped-header) style so headings still match everywhere. */
-.card h2.card-section-break {
+.card h2.card-section-break,
+.card h3.card-section-break {
   border-top: 0.5px solid var(--separator);
   padding-top: 14px;
   margin-top: 16px;

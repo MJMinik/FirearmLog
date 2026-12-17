@@ -490,7 +490,7 @@ export function App() {
     const v = view;
     content = <MaintenanceForm gunId={v.gunId} id={v.id}
       onCancel={back}
-      onSaved={() => { refresh(); replace({ kind: 'gun-detail', id: v.gunId }); }}
+      onSaved={() => { refresh(); if (v.fromReminders) back(); else replace({ kind: 'gun-detail', id: v.gunId }); }}
       onDirtyChange={reportFormDirty} onSaverChange={reportFormSaver} />;
   } else if (view?.kind === 'reminders') {
     content = <RemindersScreen refreshKey={refreshKey} onBack={back} open={push} />;
@@ -565,7 +565,7 @@ export function App() {
       onSaved={() => { refresh(); back(); }}
       onDirtyChange={reportFormDirty} onSaverChange={reportFormSaver} />;
   } else if (view?.kind === 'optics') {
-    content = <OpticsScreen refreshKey={refreshKey}
+    content = <OpticsScreen refreshKey={refreshKey} openOpticId={view.opticId}
       onBack={back}
       openOpticForm={(oid) => push({ kind: 'optic-form', id: oid })}
       openReminderForm={(opticId, firearmId) => push({
