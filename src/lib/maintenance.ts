@@ -4,9 +4,10 @@
 // from the gun itself, else its linked Reference, else sensible defaults.
 // Pure logic — fully unit tested.
 
-import type { Firearm, MaintenanceEntry, Session } from './types.ts';
+import type { Firearm, MaintenanceEntry, Match, Session } from './types.ts';
 import type { ReferenceEntry } from './referenceData.ts';
-import { roundsForFirearm } from './stats.ts';
+import { matchRoundsThrough, roundsForFirearm } from './stats.ts';
+import { activeOnly } from './softDelete.ts';
 
 export const DEFAULT_DEEP_CLEAN_ROUNDS = 10000;
 
@@ -45,14 +46,24 @@ export interface MaintItem {
   remainingRounds?: number;
 }
 
-/** Rounds this gun fired in live (not dry, not planned) sessions strictly after a date.
- * Dry-fire reps are NOT rounds fired (C-1) — same rule as stats.roundsForFirearm
- * and liveSessionsSince below, so a schedule never advances on reps. */
-export function roundsSince(date: string, gunId: string, sessions: Session[]): number {
+/** Rounds this gun fired strictly after a date: live (not dry, not planned)
+ * session rounds PLUS the `totalRounds` of this gun's matches dated after it.
+ * A match is rounds through the gun just as a session is, so every odometer
+ * counts it (the recoil-spring reminder always did, via stats.roundsForFirearm).
+ * A match with no numeric `totalRounds`, or one in the Trash, adds nothing.
+ * Dry-fire reps are NOT rounds fired (C-1) — same rule as
+ * stats.roundsForFirearm and liveSessionsSince below, so a schedule never
+ * advances on reps. `matches` is REQUIRED on purpose: a caller that forgets it
+ * would silently show a smaller number than the reminder for the same part. */
+export function roundsSince(date: string, gunId: string, sessions: Session[], matches: Match[]): number {
   let total = 0;
   for (const s of sessions) {
     if (s.planned || s.type === 'dry_fire' || s.date <= date) continue;
     for (const g of s.guns) if (g.firearmId === gunId) total += g.rounds;
+  }
+  for (const m of matches) {
+    if (m.date <= date) continue;
+    total += matchRoundsThrough(m, gunId);
   }
   return total;
 }
@@ -82,6 +93,7 @@ export function maintenanceStatus(
   gun: Firearm,
   ref: ReferenceEntry | undefined,
   sessions: Session[],
+  matches: Match[],
   maintenance: MaintenanceEntry[],
   firearms: Firearm[],
   now: Date
@@ -96,8 +108,8 @@ export function maintenanceStatus(
   // Deep clean — by rounds.
   const lastDeep = last('deep_clean');
   const sinceDeep = lastDeep
-    ? roundsSince(lastDeep.date, gun.id, sessions)
-    : roundsForFirearm(gun.id, firearms, sessions, []);
+    ? roundsSince(lastDeep.date, gun.id, sessions, matches)
+    : roundsForFirearm(gun.id, firearms, sessions, activeOnly(matches));
   const dc = schedule.deepCleanRounds;
   items.push({
     type: 'deep_clean', label: 'Deep clean',
@@ -137,8 +149,8 @@ export function maintenanceStatus(
   if (schedule.recoilSpringRounds) {
     const lastRS = last('recoil_spring');
     const sinceRS = lastRS
-      ? roundsSince(lastRS.date, gun.id, sessions)
-      : roundsForFirearm(gun.id, firearms, sessions, []);
+      ? roundsSince(lastRS.date, gun.id, sessions, matches)
+      : roundsForFirearm(gun.id, firearms, sessions, activeOnly(matches));
     const rs = schedule.recoilSpringRounds;
     items.push({
       type: 'recoil_spring', label: 'Recoil spring',
@@ -158,12 +170,13 @@ export function maintenanceAlerts(
   firearms: Firearm[],
   refOf: (id: string | null) => ReferenceEntry | undefined,
   sessions: Session[],
+  matches: Match[],
   maintenance: MaintenanceEntry[],
   now: Date
 ): Alert[] {
   const alerts: Alert[] = [];
   for (const gun of firearms) {
-    for (const item of maintenanceStatus(gun, refOf(gun.referenceId), sessions, maintenance, firearms, now)) {
+    for (const item of maintenanceStatus(gun, refOf(gun.referenceId), sessions, matches, maintenance, firearms, now)) {
       if (item.level === 'due' || item.level === 'warn') {
         alerts.push({ firearmId: gun.id, gunName: gun.name, item });
       }

@@ -390,12 +390,23 @@ export interface PersonalRecord {
   best: (DrillResult & { date: string }) | null;
 }
 
+/** The scoring style a drill is READ as. `points` (Dot Torture, Precision Slow
+ * Fire) is stored as `points` and stays so on every saved drill, but it is a
+ * number-out-of-a-maximum drill exactly like `score`: it is entered in the same
+ * Score / Out of boxes and judged the same way, higher is better. Normalised
+ * here once so every metric, best, trend and label agrees. Any other kind is
+ * returned unchanged (an unknown kind reads "—"; nothing is guessed). */
+export function drillScoreStyle(scoring: string): string {
+  return scoring === 'points' ? 'score' : scoring;
+}
+
 /** The number a drill is judged by for the given scoring style, or null if this
  * attempt has nothing scoreable: time drills use the raw time, score drills the
  * score, and time+score drills the hit-factor (score / time). */
 export function drillMetric(
-  r: Pick<DrillResult, 'time' | 'score'>, scoring: string
+  r: Pick<DrillResult, 'time' | 'score'>, rawScoring: string
 ): number | null {
+  const scoring = drillScoreStyle(rawScoring);
   if (scoring === 'time') return r.time != null && r.time > 0 ? r.time : null;
   if (scoring === 'score') return r.score != null ? r.score : null;
   if (scoring === 'time_score') {
@@ -435,12 +446,15 @@ function drillBest<T extends Pick<DrillResult, 'time' | 'score'>>(
  * personalRecords(), sorted by how often the drill is run.
  */
 export function personalRecords(
-  sessions: Pick<Session, 'date' | 'drills'>[],
+  sessions: (Pick<Session, 'date' | 'drills'> & { planned?: boolean })[],
   drillDefs: Pick<DrillDef, 'name' | 'scoring'>[]
 ): PersonalRecord[] {
   const scoringByName = new Map(drillDefs.map(d => [d.name, d.scoring]));
   const groups = new Map<string, (DrillResult & { date: string })[]>();
   for (const s of sessions) {
+    // A planned session's drills are the plan, not runs: they never count as
+    // an attempt, a best or a record (one rule, here, for every caller).
+    if (s.planned) continue;
     for (const d of s.drills ?? []) {
       if (!d.name) continue;
       const list = groups.get(d.name) ?? [];
@@ -487,16 +501,19 @@ export interface DrillHistory {
  * The full history of one drill (matched by name) across all given sessions:
  * every attempt (newest first), the best (same rule as personalRecords), and a
  * per-attempt metric for the trend. Pure read — no data-model change, no writes.
- * Sessions should already be de-trashed by the caller.
+ * Sessions should already be de-trashed by the caller; planned sessions are
+ * skipped here.
  */
 export function drillHistory(
-  sessions: Pick<Session, 'id' | 'date' | 'drills'>[],
+  sessions: (Pick<Session, 'id' | 'date' | 'drills'> & { planned?: boolean })[],
   drillDefs: Pick<DrillDef, 'name' | 'scoring'>[],
   name: string
 ): DrillHistory {
   const scoring = drillDefs.find(d => d.name === name)?.scoring ?? 'time';
   const attempts: DrillHistoryAttempt[] = [];
   for (const s of sessions) {
+    // Planned sessions hold the plan, not runs already shot (see personalRecords).
+    if (s.planned) continue;
     for (const d of s.drills ?? []) {
       if (d.name !== name) continue;
       attempts.push({
@@ -517,9 +534,10 @@ export function drillHistory(
 /** Plain-language rendering of a drill result for the given scoring style. */
 export function formatDrillScore(
   r: Pick<DrillResult, 'time' | 'score' | 'maxScore'> | null,
-  scoring: string
+  rawScoring: string
 ): string {
   if (!r) return '—';
+  const scoring = drillScoreStyle(rawScoring);
   if (scoring === 'time') return r.time != null ? `${r.time.toFixed(2)}s` : '—';
   if (scoring === 'score') return r.score != null ? `${r.score}${r.maxScore ? '/' + r.maxScore : ''}` : '—';
   if (scoring === 'time_score') {

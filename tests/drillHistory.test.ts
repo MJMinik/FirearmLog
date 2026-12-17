@@ -96,3 +96,78 @@ test('best is found across multiple attempts in one session too', () => {
   assert.equal(h.attempts.length, 2);
   assert.equal(h.best?.time, 1.9);
 });
+
+// ---- planned sessions hold the plan, not runs already shot ----
+import { personalRecords } from '../src/lib/dashboard.ts';
+
+test('a planned session with a drill adds no run, no best, no count (drillHistory)', () => {
+  const sessions = [
+    { ...sess('s1', '2026-01-01', [dr('Bill Drill', { time: 2.5 })]), planned: false },
+    { ...sess('s2', '2026-02-01', [dr('Bill Drill', { time: 1.0 })]), planned: true },
+  ];
+  const h = drillHistory(sessions, defs, 'Bill Drill');
+  assert.equal(h.attempts.length, 1);
+  assert.equal(h.attempts[0].sessionId, 's1');
+  assert.equal(h.best?.time, 2.5);
+  // Only a plan: nothing logged at all.
+  const onlyPlan = drillHistory([{ ...sess('p', '2027-01-01', [dr('Bill Drill')]), planned: true }], defs, 'Bill Drill');
+  assert.equal(onlyPlan.attempts.length, 0);
+  assert.equal(onlyPlan.best, null);
+});
+
+test('a planned session with a drill adds no attempt or record (personalRecords)', () => {
+  const sessions = [
+    { date: '2026-01-01', drills: [dr('Bill Drill', { time: 2.5 })], planned: false },
+    { date: '2026-02-01', drills: [dr('Bill Drill', { time: 1.0 }), dr('Failure Drill')], planned: true },
+  ];
+  const prs = personalRecords(sessions, defs);
+  assert.equal(prs.length, 1);
+  assert.equal(prs[0].name, 'Bill Drill');
+  assert.equal(prs[0].attempts, 1);
+  assert.equal(prs[0].best?.time, 2.5);
+});
+
+// ---- a drill scored in "points" reads exactly like a "score" drill ----
+import { formatDrillScore, drillScoreStyle } from '../src/lib/dashboard.ts';
+import { formatMetricTick } from '../src/lib/chartFurniture.ts';
+
+const pointsDefs = [{ name: 'Dot Torture', scoring: 'points' }, { name: 'Precision Slow Fire', scoring: 'points' }];
+
+test('points: metric, formatter, direction and tick read like score', () => {
+  assert.equal(drillMetric({ time: null, score: 45 }, 'points'), 45);
+  assert.equal(drillMetric({ time: 3, score: null }, 'points'), null);
+  assert.equal(formatDrillScore({ time: null, score: 45, maxScore: 50 }, 'points'), '45/50');
+  assert.equal(formatDrillScore({ time: null, score: 45, maxScore: null }, 'points'), '45');
+  assert.equal(formatDrillScore({ time: null, score: null, maxScore: 50 }, 'points'), '—');
+  assert.equal(drillLowerIsBetter('points'), false);
+  assert.equal(formatMetricTick(45, 'points'), formatMetricTick(45, 'score'));
+  for (const r of [{ time: null, score: 45, maxScore: 50 }, { time: null, score: null, maxScore: null }]) {
+    assert.equal(formatDrillScore(r, 'points'), formatDrillScore(r, 'score'));
+    assert.equal(drillMetric(r, 'points'), drillMetric(r, 'score'));
+  }
+});
+
+test('unknown scoring kinds still read "—" and are not guessed', () => {
+  assert.equal(drillScoreStyle('Points'), 'Points'); // not normalised: no guessing
+  assert.equal(drillMetric({ time: 2, score: 45 }, 'Points'), null);
+  assert.equal(drillMetric({ time: 2, score: 45 }, ''), null);
+  assert.equal(formatDrillScore({ time: 2, score: 45, maxScore: 50 }, 'whatever'), '—');
+});
+
+test('points drill history: best is the highest, trend metric is the score, newest first', () => {
+  const sessions = [
+    sess('s1', '2026-01-01', [dr('Dot Torture', { score: 41, maxScore: 50 })]),
+    sess('s2', '2026-02-01', [dr('Dot Torture', { score: 48, maxScore: 50 })]),
+    sess('s3', '2026-03-01', [dr('Dot Torture', { score: 44, maxScore: 50 })]),
+  ];
+  const h = drillHistory(sessions, pointsDefs, 'Dot Torture');
+  assert.equal(h.lowerIsBetter, false);
+  assert.equal(h.best?.score, 48);
+  assert.equal(h.best?.sessionId, 's2');
+  assert.deepEqual(h.attempts.map((a) => a.metric), [44, 48, 41]);
+  assert.equal(formatDrillScore(h.best, h.scoring), '48/50');
+  // Personal records agree.
+  const pr = personalRecords(sessions.map((s) => ({ ...s, planned: false })), pointsDefs)[0];
+  assert.equal(pr.best?.score, 48);
+  assert.equal(formatDrillScore(pr.best, pr.scoring), '48/50');
+});

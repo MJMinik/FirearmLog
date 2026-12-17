@@ -1165,10 +1165,10 @@ const lastSpringDay = (stores.maintenance as { firearmId: string; type: string; 
 const dr920RoundsAsOf = (d: string): number =>
   dr920Live.filter((x) => x.date <= d).reduce((t, x) => t + x.guns.filter((g) => g.firearmId === 'fa-dr920').reduce((a, g) => a + g.rounds, 0), 0)
   + matchList.filter((x) => x.firearmId === 'fa-dr920' && x.date <= d).reduce((t, x) => t + (x.totalRounds ?? 0), 0);
-// The gun's own maintenance line counts only session rounds since the swap, while a rounds reminder counts
-// the gun's lifetime (matches too). The baseline is set so the two read the same number.
-const dr920SpringBaseline = dr920RoundsAsOf('9999-12-31')
-  - dr920Live.filter((x) => x.date > lastSpringDay).reduce((t, x) => t + x.guns.filter((g) => g.firearmId === 'fa-dr920').reduce((a, g) => a + g.rounds, 0), 0);
+// The reminder's baseline is the gun's lifetime rounds, matches included, as of its last spring change: the same
+// figure the app records when a shooter marks a rounds reminder done. The gun's own maintenance line counts
+// from the same date over the same rounds, so the two read alike because the app agrees with itself.
+const dr920SpringBaseline = dr920RoundsAsOf(lastSpringDay);
 let rmN = 0;
 const addReminder = (date: string, r: Rec) => {
   rmN++;
@@ -1310,10 +1310,10 @@ const runNotes: ((iron: boolean) => string)[] = [
 // Planned sessions sit AFTER "today" once shifted (NEWEST+17 or more; today is at most NEWEST+13),
 // so they read as upcoming days on the Calendar. demoShift.ts ignores them when it picks its anchor.
 const gearEssentials = ['e1', 'e3', 'e4', 'e5', 'e6', 'e7'];
-const planned: { offset: number; type: string; gun: string; rounds: number; location: string; notes: string; packedUpTo: number; instructor?: string }[] = [
-  { offset: 17, type: 'practice', gun: 'fa-dr920', rounds: 250, location: 'Echo Valley', notes: 'Draws and reloads.', packedUpTo: 6 },
-  { offset: 20, type: 'practice', gun: 'fa-victory', rounds: 300, location: 'Cypress Creek Range', notes: 'Rimfire steel practice.', packedUpTo: 3 },
-  { offset: 27, type: 'class', gun: 'fa-dr920', rounds: 400, location: 'Ancient City Shooting Range', notes: 'Group class, bring extra magazines.', packedUpTo: 0, instructor: 'local GM' },
+const planned: { offset: number; type: string; gun: string; rounds: number; location: string; notes: string; packedUpTo: number; instructor?: string; drill: string }[] = [
+  { offset: 17, type: 'practice', gun: 'fa-dr920', rounds: 250, location: 'Echo Valley', notes: 'Draws and reloads.', packedUpTo: 6, drill: 'Draw to First Shot' },
+  { offset: 20, type: 'practice', gun: 'fa-victory', rounds: 300, location: 'Cypress Creek Range', notes: 'Rimfire steel practice.', packedUpTo: 3, drill: 'Accelerator (Steel)' },
+  { offset: 27, type: 'class', gun: 'fa-dr920', rounds: 400, location: 'Ancient City Shooting Range', notes: 'Group class, bring extra magazines.', packedUpTo: 0, instructor: 'local GM', drill: 'El Presidente' },
 ];
 for (const p of planned) {
   seN++;
@@ -1322,7 +1322,9 @@ for (const p of planned) {
   gearEssentials.forEach((id, i) => { items[id] = { take: true, packed: i < p.packedUpTo }; });
   stores.sessions.push({
     id: `se-${String(seN).padStart(3, '0')}`, ...stamp(NEWEST), date: d, type: p.type, guns: [{ firearmId: p.gun, rounds: p.rounds }],
-    location: p.location, distances: '', notes: p.notes, ammoUsage: [], drills: [],
+    location: p.location, distances: '', notes: p.notes, ammoUsage: [],
+    // One planned drill each: a plan, not a run (all result fields empty). No random draw.
+    drills: [{ name: p.drill, distance: '', time: null, score: null, maxScore: null, notes: '' }],
     targetMediaIds: [], malfunctions: [], selfRating: null, rangeFee: null, planned: true, instructor: p.instructor ?? null,
     checklist: { nightMode: false, tacticalMode: false, items },
   });

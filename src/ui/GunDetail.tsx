@@ -83,12 +83,12 @@ export function GunDetail({ id, onEdit, onBack, onLogMaintenance, onEditMaintena
         matches.some((m) => m.firearmId === id)
       );
       setCustomRefs(refs);
-      const items = maintenanceStatus(g, buildRefLookup(refs)(g.referenceId), live, maintenance, firearms, new Date());
+      const items = maintenanceStatus(g, buildRefLookup(refs)(g.referenceId), live, matches, maintenance, firearms, new Date());
       setMaintItems(items);
       const lines: Record<string, string | null> = {};
       for (const it of items) {
         if (it.remainingRounds != null && it.level !== 'due') {
-          lines[it.type] = forecastLine(it.remainingRounds, id, live, new Date());
+          lines[it.type] = forecastLine(it.remainingRounds, id, live, matches, new Date());
         }
       }
       setForecastLines(lines);

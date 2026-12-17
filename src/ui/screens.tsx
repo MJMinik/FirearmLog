@@ -262,17 +262,18 @@ export function RoundsByMonthChart({ buckets }: { buckets: MonthBucket[] }) {
 
 // ---- Firearm status card ----
 
-function FirearmStatusCard({ gun, refLookup, sessions, maintenance, firearms, open }: {
+function FirearmStatusCard({ gun, refLookup, sessions, matches, maintenance, firearms, open }: {
   gun: Firearm;
   refLookup: (id: string | null) => ReferenceEntry | undefined;
   sessions: Session[];
+  matches: Match[];
   maintenance: MaintenanceEntry[];
   firearms: Firearm[];
   open: (v: View) => void;
 }) {
-  const liveRds = roundsForFirearm(gun.id, firearms, sessions, []);
+  const liveRds = roundsForFirearm(gun.id, firearms, sessions, activeOnly(matches));
   const dryReps = dryRepsForFirearm(gun.id, sessions);
-  const items = maintenanceStatus(gun, refLookup(gun.referenceId), sessions, maintenance, firearms, new Date());
+  const items = maintenanceStatus(gun, refLookup(gun.referenceId), sessions, matches, maintenance, firearms, new Date());
   const deepClean = items.find(i => i.type === 'deep_clean');
   const lastFS = items.find(i => i.type === 'field_strip');
 
@@ -559,7 +560,7 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
 
   const empty = firearms.length === 0 && sessions.length === 0;
   const refLookup = buildRefLookup(references);
-  const allAlerts = maintenanceAlerts(firearms, refLookup, sessions, maintenance, new Date());
+  const allAlerts = maintenanceAlerts(firearms, refLookup, sessions, matches, maintenance, new Date());
   // Filter out dismissed alerts (dismissed = same detail string → still the same trigger)
   const alerts = allAlerts.filter(a => {
     const key = alertDismissKey(a.firearmId, a.item.type, a.item.level);
@@ -870,7 +871,7 @@ export function HomeScreen({ refreshKey, open, onGoBackup }: {
               {/* Audit #10: Home shows your active guns; retired/former live on the Guns screen. */}
               {firearms.filter(isActive).map(gun => (
                 <FirearmStatusCard key={gun.id} gun={gun} refLookup={refLookup}
-                  sessions={sessions} maintenance={maintenance} firearms={firearms} open={open} />
+                  sessions={sessions} matches={matches} maintenance={maintenance} firearms={firearms} open={open} />
               ))}
             </div>
             <div className="card">

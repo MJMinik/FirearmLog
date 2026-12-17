@@ -29,6 +29,7 @@ import { roundsForFirearm } from '../src/lib/stats.ts';
 import { maintenanceAlerts, maintenanceStatus, roundsSince } from '../src/lib/maintenance.ts';
 import { buildRefLookup } from '../src/lib/referenceData.ts';
 import { magLifetimeRounds } from '../src/lib/mags.ts';
+import { drillHistory, personalRecords } from '../src/lib/dashboard.ts';
 
 const bin = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'demo-dataset.bin'));
 const snap = parseFlog(new Uint8Array(bin));
@@ -153,7 +154,7 @@ test('B1 reminders: present, linked to real optics and guns, and exactly one due
   const lastSpring = (get('maintenance') as unknown as { firearmId: string; type: string; date: string }[])
     .filter((m) => m.firearmId === 'fa-dr920' && m.type === 'recoil_spring').map((m) => m.date).sort().pop()!;
   const lifetime = roundsForFirearm('fa-dr920', get('firearms') as never, realSessions, matchesAll);
-  assert.equal(spring!.baselineRounds, lifetime - roundsSince(lastSpring, 'fa-dr920', realSessions),
+  assert.equal(spring!.baselineRounds, lifetime - roundsSince(lastSpring, 'fa-dr920', realSessions, matchesAll),
     'the reminder baseline agrees with the gun\'s own spring count');
   assert.ok(rems.some((r) => r.templateKey === 'uspsa-membership' && r.repeat === 'yearly'), 'a yearly USPSA membership reminder');
   assert.ok(rems.some((r) => r.enabled === false && r.lastDoneDate), 'one finished one-off for the Done row');
@@ -302,7 +303,7 @@ test('B6 planned sessions: after the newest real session, with a checklist, stil
     assert.ok(p.date > newestReal, `${p.id} is dated after the newest real session`);
     assert.ok(p.checklist && Object.keys(p.checklist.items).length > 0, `${p.id}: a gear checklist`);
     assert.ok(p.ammoUsage.length === 0 && p.selfRating === null && p.deletedAt == null);
-    assert.equal(p.drills.length, 0, `${p.id}: a planned session carries no drill (the app shows a planned drill as a run already shot)`);
+    assert.equal(p.drills.length, 1, `${p.id}: a planned session carries one planned drill (the plan; it is never a run)`);
     for (const g of p.guns) assert.ok(gunIds.has(g.firearmId));
   }
   for (const now of PROBE_NOWS) {
@@ -409,7 +410,7 @@ test('Home on any load day: beyond the backup nudge, exactly three attention ite
     const sess = activeOnly(post.stores.sessions as unknown as Session[]);
     const firearms = post.stores.firearms as never[];
     const refs = buildRefLookup((post.stores.references ?? []) as never);
-    assert.deepEqual(maintenanceAlerts(firearms, refs, sess, post.stores.maintenance as never, new Date(now)).map((a) => `${a.gunName}: ${a.item.label}`), [],
+    assert.deepEqual(maintenanceAlerts(firearms, refs, sess, post.stores.matches as unknown as Match[], post.stores.maintenance as never, new Date(now)).map((a) => `${a.gunName}: ${a.item.label}`), [],
       `no gun maintenance line is due or warning on ${when}`);
     const views = reminderViews(post.stores.reminders as unknown as Reminder[],
       buildReminderContext(firearms, sess, post.stores.matches as unknown as Match[], day(now)));
@@ -421,7 +422,7 @@ test('Home on any load day: beyond the backup nudge, exactly three attention ite
     for (const p of (post.stores.sessions as unknown as Session[]).filter((x) => x.planned)) assert.ok(Date.parse(`${p.date}T12:00:00Z`) > now, `${p.id} is upcoming on ${when}`);
     // The DR920 spring reminder and the gun's own maintenance line show the same figure.
     const gun = (post.stores.firearms as unknown as { id: string }[]).find((g) => g.id === 'fa-dr920')! as never;
-    const line = maintenanceStatus(gun, refs((gun as { referenceId: string | null }).referenceId), sess, post.stores.maintenance as never, firearms, new Date(now))
+    const line = maintenanceStatus(gun, refs((gun as { referenceId: string | null }).referenceId), sess, post.stores.matches as unknown as Match[], post.stores.maintenance as never, firearms, new Date(now))
       .find((i) => i.type === 'recoil_spring')!;
     const view = views.find((v) => v.reminder.trigger === 'rounds')!;
     assert.equal(line.detail.match(/^([\d,]+) of/)![1], view.detail.match(/^([\d,]+) of/)![1], `spring figure agrees on ${when}`);
@@ -497,4 +498,52 @@ test('every match has placings that can both be true', () => {
     // Shooters ahead of him outside his division cannot outnumber the shooters outside his division.
     assert.ok(op - dp <= oo - dof, `${m.id}: ${op} of ${oo} overall and ${dp} of ${dof} in division cannot both be true`);
   }
+});
+
+test('each planned session shows one planned drill, and no drill history, count or record reads it as a run', () => {
+  const sessions = stores.sessions as unknown as Session[];
+  const planned = sessions.filter((s) => s.planned);
+  assert.equal(planned.length, 3);
+  for (const p of planned) {
+    assert.equal(p.drills.length, 1, `${p.id}: one planned drill`);
+    const d = p.drills[0];
+    assert.ok(d.time === null && d.score === null && d.maxScore === null, `${p.id}: a plan holds no result`);
+  }
+  const defs = stores.drills as unknown as { name: string; scoring: string }[];
+  const logged = sessions.filter((s) => !s.planned);
+  for (const def of defs) {
+    const withPlans = drillHistory(sessions, defs, def.name);
+    assert.ok(withPlans.attempts.every((a) => !planned.some((p) => p.id === a.sessionId)), `${def.name}: no planned session in its history`);
+    assert.deepEqual(withPlans, drillHistory(logged, defs, def.name), `${def.name}: history unchanged by the plans`);
+  }
+  assert.deepEqual(personalRecords(sessions, defs), personalRecords(logged, defs));
+  const plannedNames = new Set(planned.map((p) => p.drills[0].name));
+  for (const name of plannedNames) {
+    const runs = logged.reduce((n, s) => n + s.drills.filter((d) => d.name === name).length, 0);
+    assert.equal(drillHistory(sessions, defs, name).attempts.length, runs, `${name}: run count is the logged runs only`);
+  }
+});
+
+test('the DR920 spring reminder and the gun\'s maintenance line agree because the app agrees with itself, also after one more match', () => {
+  const figures = (extra: Record<string, unknown>[]) => {
+    const post = loadedOn(PROBE_NOWS[0]);
+    // The extra match goes on the newest match day AS LOADED (the loader shifts every date).
+    const newest = (post.stores.matches as unknown as Match[]).map((m) => m.date).sort().pop()!;
+    for (const x of extra) x.date = newest;
+    const sess = activeOnly(post.stores.sessions as unknown as Session[]);
+    const matches = [...(post.stores.matches as unknown as Match[]), ...(extra as unknown as Match[])];
+    const firearms = post.stores.firearms as never[];
+    const refs = buildRefLookup((post.stores.references ?? []) as never);
+    const gun = (post.stores.firearms as unknown as { id: string; referenceId: string | null }[]).find((g) => g.id === 'fa-dr920')! as never;
+    const line = maintenanceStatus(gun, refs((gun as { referenceId: string | null }).referenceId), sess, matches, post.stores.maintenance as never, firearms, new Date(PROBE_NOWS[0]))
+      .find((i) => i.type === 'recoil_spring')!;
+    const views = reminderViews(post.stores.reminders as unknown as Reminder[], buildReminderContext(firearms, sess, matches, day(PROBE_NOWS[0])));
+    const view = views.find((v) => v.reminder.trigger === 'rounds')!;
+    return { line: line.detail.match(/^([\d,]+) of/)![1], reminder: view.detail.match(/^([\d,]+) of/)![1] };
+  };
+  const before = figures([]);
+  assert.equal(before.line, before.reminder);
+  const after = figures([{ id: 'mt-extra', createdAt: 0, updatedAt: 0, date: '', name: 'One more', firearmId: 'fa-dr920', totalRounds: 120 }]);
+  assert.equal(after.line, after.reminder);
+  assert.equal(Number(after.line.replace(/,/g, '')), Number(before.line.replace(/,/g, '')) + 120, 'the extra match moves both by its rounds');
 });

@@ -32,3 +32,25 @@ test('sessionRounds sums all guns on the session', () => {
 test('totalRounds is the sum over every gun (live fire only)', () => {
   assert.equal(totalRounds(firearms, sessions, matches), 900);
 });
+
+// ---- one rule for what a match puts through a gun (session 164) ----
+import { matchRoundsThrough, roundsForFirearm as rff } from '../src/lib/stats.ts';
+
+test('matchRoundsThrough: valid rounds count; other gun, trashed, NaN, null, negative and non-numbers are 0', () => {
+  assert.equal(matchRoundsThrough({ firearmId: 'g', totalRounds: 120 }, 'g'), 120);
+  assert.equal(matchRoundsThrough({ firearmId: 'g', totalRounds: 120 }, 'h'), 0);
+  assert.equal(matchRoundsThrough({ firearmId: 'g', totalRounds: 120, deletedAt: 1700000000000 }, 'g'), 0);
+  assert.equal(matchRoundsThrough({ firearmId: 'g', totalRounds: 120, deletedAt: null }, 'g'), 120);
+  for (const bad of [NaN, Infinity, -50, null, undefined, '60' as unknown as number]) {
+    assert.equal(matchRoundsThrough({ firearmId: 'g', totalRounds: bad }, 'g'), 0);
+  }
+});
+
+test('roundsForFirearm uses the same rule: a trashed or malformed match adds nothing', () => {
+  const fa = [{ id: 'g', startingRoundCount: 10 }];
+  const matches = [
+    { firearmId: 'g', totalRounds: 100 }, { firearmId: 'g', totalRounds: NaN },
+    { firearmId: 'g', totalRounds: -50 }, { firearmId: 'g', totalRounds: 70, deletedAt: 1700000000000 },
+  ];
+  assert.equal(rff('g', fa, [], matches), 110);
+});

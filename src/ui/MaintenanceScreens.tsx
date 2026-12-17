@@ -2,7 +2,7 @@
 import { Navbar } from './Navbar.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScreenLoading } from './ScreenState.tsx';
-import type { Firearm, MaintenanceEntry, Reference, Session } from '../lib/types.ts';
+import type { Firearm, MaintenanceEntry, Match, Reference, Session } from '../lib/types.ts';
 import { deleteOne, getAll, getOne, putOne } from '../lib/db.ts';
 import { activeOnly } from '../lib/softDelete.ts';
 import { todayKey } from '../lib/dates.ts';
@@ -25,6 +25,7 @@ export function MaintenanceOverview({ refreshKey, onBack, openGun, logFor }: {
 }) {
   const [firearms, setFirearms] = useState<Firearm[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [matches, setMatches] = useState<Match[]>([]);
   const [maintenance, setMaintenance] = useState<MaintenanceEntry[]>([]);
   const [references, setReferences] = useState<Reference[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -36,13 +37,15 @@ export function MaintenanceOverview({ refreshKey, onBack, openGun, logFor }: {
     setError(false);
     void Promise.all([
       getAll<Firearm>('firearms'), getAll<Session>('sessions'),
-      getAll<MaintenanceEntry>('maintenance'), getAll<Reference>('references')
-    ]).then(([f, s, m, r]) => {
+      getAll<MaintenanceEntry>('maintenance'), getAll<Reference>('references'),
+      getAll<Match>('matches')
+    ]).then(([f, s, m, r, mt]) => {
       if (!alive) return;
       setFirearms(f.sort((a, b) => a.name.localeCompare(b.name)));
       setSessions(activeOnly(s)); // App 7: trashed sessions don't count toward maintenance
       setMaintenance(m);
       setReferences(r);
+      setMatches(mt);
       setLoaded(true);
     }).catch(() => { if (alive) setError(true); });
     return () => { alive = false; };
@@ -65,13 +68,13 @@ export function MaintenanceOverview({ refreshKey, onBack, openGun, logFor }: {
       )}
       {/* Audit #10: maintain guns you still own (active + retired); former guns drop off. */}
       {ownedGuns(firearms).map((gun) => {
-        const items = maintenanceStatus(gun, lookup(gun.referenceId), sessions, maintenance, firearms, now);
+        const items = maintenanceStatus(gun, lookup(gun.referenceId), sessions, matches, maintenance, firearms, now);
         return (
           <div className="card" key={gun.id}>
             <h2>{gun.name}</h2>
             {items.map((it) => {
               const forecast = it.remainingRounds != null && it.level !== 'due'
-                ? forecastLine(it.remainingRounds, gun.id, sessions, now)
+                ? forecastLine(it.remainingRounds, gun.id, sessions, matches, now)
                 : null;
               return (
                 <div className="row" key={it.type}>

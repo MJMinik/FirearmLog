@@ -166,9 +166,9 @@ export function ProgressScreen({ refreshKey, open }: { refreshKey: number; open:
 
   // F7 (batch 2): the Skills Check "measured evidence" bridge resolves against
   // real data. A drill counts as evidence only if it has at least one logged run
-  // (any session it appears in); the accuracy card counts only when it's showing.
+  // (any non-planned session it appears in); the accuracy card counts only when it's showing.
   const loggedDrillNames = new Set<string>();
-  for (const se of sessions) for (const d of se.drills ?? []) if (d.name) loggedDrillNames.add(d.name);
+  for (const se of sessions) if (!se.planned) for (const d of se.drills ?? []) if (d.name) loggedDrillNames.add(d.name);
   const accuracyAvailable = matchAccuracyTrend(matches).points.length >= 2;
   // Scroll the "Accuracy across matches" card into view — the Accuracy skill's
   // evidence lives there, not on a drill.

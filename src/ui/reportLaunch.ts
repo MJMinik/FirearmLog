@@ -222,7 +222,7 @@ export function malfunctionsReport(d: ReportBundle): ReportResult {
 
 export function maintenanceReport(d: ReportBundle): ReportResult {
   const refOf = buildRefLookup(d.references);
-  const due = maintenanceAlerts(d.firearms, refOf, d.sessions, d.maintenance, new Date());
+  const due = maintenanceAlerts(d.firearms, refOf, d.sessions, d.matches, d.maintenance, new Date());
   const recent = [...d.maintenance].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 25);
   return { title: 'Maintenance History', subtitle: `As of ${formatDayKey(todayKey())}`, sections: [
     { heading: 'Due / Approaching', rows: due.length

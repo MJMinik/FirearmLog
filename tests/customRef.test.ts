@@ -120,7 +120,7 @@ test('a custom guide drives the maintenance schedule', () => {
     barrelName: null, barrelInstallDate: null, barrelStartRounds: null,
     photoIds: [], referenceId: 'refx-abc', notes: ''
   };
-  const items = maintenanceStatus(gun, toEntry(customGuide), [], [], [gun], new Date(2026, 5, 11));
+  const items = maintenanceStatus(gun, toEntry(customGuide), [], [], [], [gun], new Date(2026, 5, 11));
   // 900 starting rounds vs the guide's 800-round deep clean = due
   assert.equal(items.find((i) => i.type === 'deep_clean')!.level, 'due');
   assert.ok(items.some((i) => i.type === 'recoil_spring'));

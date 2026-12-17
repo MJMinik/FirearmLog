@@ -2,14 +2,16 @@
 // odometer ("3,200 of 5,000 rounds on this spring") gets one quiet extra line
 // estimating WHEN the remainder runs out at the shooter's recent pace.
 //
-// Rate: per gun, from LIVE sessions only (not planned, not dry-fire) — the same
-// rule every odometer already follows (see maintenance.ts roundsSince /
-// liveSessionsSince). Trailing 90-day window ending today, total live rounds for
-// that gun in the window ÷ 90 = rounds/day. Computed at read time from sessions
+// Rate: per gun, the rounds fired through it in a trailing 90-day window ending
+// today ÷ 90 = rounds/day. Those rounds are the gun's LIVE session rounds (not
+// planned, not dry-fire) PLUS the totalRounds of its non-trashed matches dated in
+// the window — the same rounds maintenance.ts roundsSince counts, so the rounds
+// left and the pace are measured alike. Computed at read time from sessions
 // already stored — no new stored field, no schema change, nothing written.
 //
-// Evidence gate: the forecast exists only with >= 3 live sessions AND >= 200
-// live rounds for this gun in the window. Below the gate: null, silently — no
+// Evidence gate: the forecast exists only with >= 3 live SESSIONS (a match is
+// carried beside the session count, never folded into it — decision 42) AND
+// >= 200 rounds (sessions plus matches) for this gun in the window. Below the gate: null, silently — no
 // "not enough data" placeholder. remainingRounds <= 0 also returns null, as
 // defense in depth (the caller is expected to withhold this for an item that
 // isn't a rounds-based odometer or is already `due`).
@@ -22,7 +24,8 @@
 //
 // Pure logic — fully unit tested.
 
-import type { Session } from './types.ts';
+import type { Match, Session } from './types.ts';
+import { matchRoundsThrough } from './stats.ts';
 import { dayKey } from './dates.ts';
 
 const WINDOW_DAYS = 90;
@@ -68,7 +71,7 @@ interface ForecastCalc {
 
 /** Shared gate + rate + bound math behind both maintForecast and forecastLine,
  * so the two never drift on what "below the gate" means. */
-function computeForecast(remainingRounds: number, gunId: string, sessions: Session[], now: Date): ForecastCalc | null {
+function computeForecast(remainingRounds: number, gunId: string, sessions: Session[], matches: Match[], now: Date): ForecastCalc | null {
   // Number.isFinite, not just <= 0: NaN compares false to everything, so a
   // NaN remaining (a malformed record upstream) would sail through a bare
   // <= 0 check and end as "late undefined" in user-facing copy. Silence is
@@ -91,6 +94,9 @@ function computeForecast(remainingRounds: number, gunId: string, sessions: Sessi
     // with a missing/NaN/string rounds value contributes exactly nothing.
     for (const g of s.guns) if (g.firearmId === gunId) roundsInWindow += (typeof g.rounds === 'number' && Number.isFinite(g.rounds) ? g.rounds : 0);
   }
+  for (const m of matches) {
+    if (m.date > cutoff && m.date <= today) roundsInWindow += matchRoundsThrough(m, gunId);
+  }
   if (roundsInWindow < MIN_LIVE_ROUNDS) return null;
 
   const rate = roundsInWindow / WINDOW_DAYS; // rounds/day, guaranteed > 0 above the gate
@@ -112,9 +118,9 @@ function computeForecast(remainingRounds: number, gunId: string, sessions: Sessi
  * itself overflows (an absurd remaining count) return null rather than a
  * phrase built on an Invalid Date. */
 export function maintForecast(
-  remainingRounds: number, gunId: string, sessions: Session[], now: Date
+  remainingRounds: number, gunId: string, sessions: Session[], matches: Match[], now: Date
 ): { earliest: string; latest: string } | null {
-  const calc = computeForecast(remainingRounds, gunId, sessions, now);
+  const calc = computeForecast(remainingRounds, gunId, sessions, matches, now);
   if (!calc) return null;
   if (isNaN(calc.optimisticDate.getTime()) || isNaN(calc.pessimisticDate.getTime())) return null;
   return { earliest: bucketParts(calc.optimisticDate).phrase, latest: bucketParts(calc.pessimisticDate).phrase };
@@ -123,9 +129,9 @@ export function maintForecast(
 /** The complete user-facing line, or null below the gate. Exactly three copy
  * shapes — see module header — no trailing period, no em dashes. */
 export function forecastLine(
-  remainingRounds: number, gunId: string, sessions: Session[], now: Date
+  remainingRounds: number, gunId: string, sessions: Session[], matches: Match[], now: Date
 ): string | null {
-  const calc = computeForecast(remainingRounds, gunId, sessions, now);
+  const calc = computeForecast(remainingRounds, gunId, sessions, matches, now);
   if (!calc) return null;
 
   if (calc.pessimisticDays > MONTHS_AWAY_THRESHOLD_DAYS) {
