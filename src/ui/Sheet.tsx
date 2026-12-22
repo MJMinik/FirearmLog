@@ -158,8 +158,11 @@ export function Sheet({ title, onClose, children, dirty = false, onSaveRequest, 
   );
 }
 
-export function ConfirmSheet({ title, message, confirmLabel, cancelLabel = 'Cancel', onConfirm, onClose }: {
+export function ConfirmSheet({ title, notice, message, confirmLabel, cancelLabel = 'Cancel', onConfirm, onClose }: {
   title: string; message: string; confirmLabel: string; cancelLabel?: string;
+  // Drawn above the message, for a warning that must stand out from it. An empty
+  // message draws no paragraph, so the notice can be the only text.
+  notice?: ReactNode;
   onConfirm: () => void; onClose: () => void;
 }) {
   // AUDIT FIX (July 20 2026): dirty is deliberately NOT passed through — a
@@ -168,7 +171,8 @@ export function ConfirmSheet({ title, message, confirmLabel, cancelLabel = 'Canc
   // prop-type omission close the recursion door at compile time.
   return (
     <Sheet title={title} onClose={onClose} dirty={false}>
-      <p className="report-note" style={{ marginBottom: 14 }}>{message}</p>
+      {notice && <div className="confirm-notice">{notice}</div>}
+      {message && <p className="report-note" style={{ marginBottom: 14 }}>{message}</p>}
       {/* Audit #1: the safe choice comes first and is the easy default; the
           destructive action sits below so it isn't the reflex tap. */}
       <button className="button" onClick={onClose}>{cancelLabel}</button>

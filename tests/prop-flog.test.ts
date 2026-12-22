@@ -144,8 +144,8 @@ test('rule 2: a damaged file is refused (plain Error) or loads identical, lazy r
 });
 
 // ---- structured damage: the kinds random byte flips can almost never produce ----
-// (Swapping two photo names in the zip directory is one of them, and it does not hold:
-// see the pending findings file.)
+// (Swapping two photo names in the zip directory is one of them. The readers now refuse it;
+// it is tested in tests/prop-flog-refusals.test.ts.)
 
 test('rule 2 (structured): bytes appended after the end of the file are refused or change nothing', async () => {
   await fc.assert(

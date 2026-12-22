@@ -87,3 +87,69 @@ export async function missingStoreWarning(
   }
   return sentences.join(' ');
 }
+
+// ─── Two warnings about what a load would remove ──────────────────────────────
+// Both are pure reads like the function above: the device counter is injected.
+
+/** Every record section: not 'meta' (settings) and not 'media' (photos). */
+const RECORD_SECTIONS = STORE_NAMES.filter((s) => s !== 'meta' && s !== 'media');
+
+/** A file is empty when no record section has a row and it holds no photo or video. */
+function isEmptyFile(stores: Record<string, unknown[]>, mediaCount: number): boolean {
+  return mediaCount === 0 && RECORD_SECTIONS.every((s) => (stores[s]?.length ?? 0) === 0);
+}
+
+function counted(n: number, singular: string, plural: string): string {
+  return `${n.toLocaleString('en-US')} ${n === 1 ? singular : plural}`;
+}
+
+/**
+ * The warning for an empty file, or '' when the file is not empty or this device
+ * holds no record, photo or video. If the device cannot be counted, the warning
+ * is given without the figures.
+ */
+export async function emptyFileWarning(
+  stores: Record<string, unknown[]>,
+  mediaCount: number,
+  countFor: (store: StoreName) => Promise<number>,
+): Promise<string> {
+  if (!isEmptyFile(stores, mediaCount)) return '';
+  const lead = 'This file is empty. Loading it will remove your whole log from this device';
+  const counts = new Map<StoreName, number>();
+  try {
+    for (const s of [...RECORD_SECTIONS, 'media' as const]) counts.set(s, await countFor(s));
+  } catch {
+    return `${lead}.`;
+  }
+  if (![...counts.values()].some((n) => n > 0)) return '';
+  const parts: string[] = [];
+  const add = (store: StoreName, singular: string, plural: string) => {
+    const n = counts.get(store) ?? 0;
+    if (n > 0) parts.push(counted(n, singular, plural));
+  };
+  add('firearms', 'gun', 'guns');
+  add('sessions', 'session', 'sessions');
+  add('media', 'photo or video', 'photos and videos');
+  return `${lead}${parts.length ? `: ${parts.join(', ')}` : ''}.`;
+}
+
+/**
+ * The warning for a file that holds records but no photo or video, loaded onto a
+ * device that has some. '' otherwise, including for an empty file (which has its
+ * own warning above) and when the device's photos cannot be counted.
+ */
+export async function noPhotosWarning(
+  stores: Record<string, unknown[]>,
+  mediaCount: number,
+  countFor: (store: StoreName) => Promise<number>,
+): Promise<string> {
+  if (mediaCount !== 0 || isEmptyFile(stores, mediaCount)) return '';
+  let onDevice: number;
+  try {
+    onDevice = await countFor('media');
+  } catch {
+    return '';
+  }
+  if (onDevice <= 0) return '';
+  return `This file holds no photos or videos. Loading it will remove the ${counted(onDevice, 'photo or video', 'photos and videos')} on this device.`;
+}

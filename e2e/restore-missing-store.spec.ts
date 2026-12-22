@@ -28,13 +28,16 @@ async function addDateReminder(page: Page, title: string): Promise<void> {
 }
 
 /**
- * A minimal, valid .flog with every real record store present but EMPTY
- * except the one this test omits — built through buildFlog itself (the app's
- * own writer, spec §3.3), not a hand-rolled zip. Every other store is an empty
- * array rather than simply absent, so this file triggers exactly one D-10
- * warning (for the omitted store) instead of one per store this device
- * happens to hold records in — the point of this test is the ONE sentence,
- * not the count of them.
+ * A minimal, valid .flog with every real record store present except the one
+ * this test omits. Built through buildFlog itself (the app's own writer, spec
+ * §3.3), not a hand-rolled zip. Every other store is an empty array rather than
+ * simply absent, so this file triggers exactly one D-10 warning (for the
+ * omitted store) instead of one per store this device happens to hold records
+ * in: the point of this test is the ONE sentence, not the count of them.
+ *
+ * The file holds one gun, because a file with no records at all is an empty
+ * file and gets the empty-file sheet instead. It holds no photos and the device
+ * does, so the no-photos warning also shows on this sheet; that is expected.
  */
 async function buildFlogMissing(storeName: string): Promise<Uint8Array> {
   const stores: Record<string, unknown[]> = {};
@@ -42,6 +45,7 @@ async function buildFlogMissing(storeName: string): Promise<Uint8Array> {
     if (name === 'media' || name === storeName) continue;
     stores[name] = [];
   }
+  stores.firearms = [{ id: 'fa-fixture', name: 'Fixture Gun', createdAt: 1, updatedAt: 1 }];
   return buildFlog({ exportedAt: 1, lastModified: 1, stores, media: [] });
 }
 

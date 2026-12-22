@@ -10,7 +10,8 @@
 //
 // The last test (item 15) is a demonstration of current behaviour, not a failing property; it passes.
 //
-// FINDINGS ARE NUMBERED F1.. in the test names so a report and a failure line up. Every test below
+// FINDINGS ARE NUMBERED F1.. in the test names so a report and a failure line up. F11 to F14 are
+// fixed and now run in tests/prop-flog-refusals.test.ts; their numbers are not reused. Every test below
 // except the item 15 demonstration was run against the real code and FAILS (seed and shrunk
 // counterexample in /tmp/fl-report2.md). Each is a plain Error-or-identical style property, never a
 // weakened one. A failure that needs a hand-edited or damaged file is said so in the comment above it.
@@ -29,7 +30,7 @@ import { toCsvText } from '../src/lib/csvExport.ts';
 import { parseCsv } from '../src/lib/import/csvParse.ts';
 import { hitFactor, scoreStageHits } from '../src/lib/competition.ts';
 import {
-  assertRefusedOrIdentical, awkwardCell, craftDataJson, flatten, jsonRecord, snapshotArb, snapshotOf, swapDirectoryNames, tableArbitrary, twinSnapshotArb,
+  awkwardCell, flatten, tableArbitrary,
 } from './prop-helpers.ts';
 import type { Table } from './prop-helpers.ts';
 
@@ -182,49 +183,6 @@ test('F10 (rule 9, formula-looking cells): a cell that starts with = @ tab or CR
       assert.deepEqual(parsed.rows, [[cell]], `typed ${JSON.stringify(cell)}`);
     }),
     { numRuns: 100 },
-  );
-});
-
-// ---- Rule 2 / P5c: structured damage the readers do not refuse, and that changes what loads ----------
-// Reachable only through a damaged, hand-edited or foreign-made .flog, never through the app's own export.
-const asyncCfg = { numRuns: 100 };
-
-test('F11 (rule 2): a file whose directory names for two equal-length photos were swapped is refused or loads identical', async () => {
-  await fc.assert(
-    fc.asyncProperty(twinSnapshotArb, async (snap) => {
-      const swapped = swapDirectoryNames(buildFlog(snap));
-      fc.pre(swapped !== null);
-      await assertRefusedOrIdentical(swapped as Uint8Array<ArrayBuffer>, snap, 'swapped directory names');
-    }),
-    asyncCfg,
-  );
-});
-
-test('F12 (rule 2): data.json whose stores is a list is refused or loads identical', async () => {
-  await fc.assert(
-    fc.asyncProperty(snapshotArb, fc.constantFrom<unknown>([], [1, 2], ['x']), async (snap, bad) => {
-      await assertRefusedOrIdentical(craftDataJson(snap, (d) => { d.stores = bad; }), snap, `stores = ${JSON.stringify(bad)}`);
-    }),
-    asyncCfg,
-  );
-});
-
-test('F13 (rule 2): data.json with one store that is not a list is refused or loads identical', async () => {
-  await fc.assert(
-    fc.asyncProperty(snapshotArb, fc.constantFrom<unknown>(5, 'abc', {}, true, null), async (snap, bad) => {
-      await assertRefusedOrIdentical(craftDataJson(snap, (d) => { (d.stores as Record<string, unknown>).firearms = bad; }), snap, `stores.firearms = ${JSON.stringify(bad)}`);
-    }),
-    asyncCfg,
-  );
-});
-
-test('F14 (rule 2): data.json with no photo list although photos are stored is refused or loads identical', async () => {
-  const withPhotos = snapshotOf(jsonRecord, fc.uniqueArray(fc.string({ unit: 'grapheme', minLength: 1, maxLength: 8 }), { minLength: 1, maxLength: 3 }));
-  await fc.assert(
-    fc.asyncProperty(withPhotos, fc.constantFrom<unknown>(null, undefined), async (snap, gone) => {
-      await assertRefusedOrIdentical(craftDataJson(snap, (d) => { if (gone === undefined) delete d.mediaMeta; else d.mediaMeta = gone; }), snap, 'mediaMeta missing');
-    }),
-    asyncCfg,
   );
 });
 

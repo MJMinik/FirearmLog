@@ -739,6 +739,8 @@ html .screen-overlay .navbar { padding-top: env(safe-area-inset-top); }
 .reveal-toggle { font-weight: 600; }
 .reveal-body { margin-top: 8px; }
 .form-problem { color: var(--danger-text); margin: -4px 0 12px; }
+/* A confirm sheet's warning sits at the top of a scrolling body, where the pull-up above would clip it. */
+.confirm-notice > .form-problem { margin-top: 0; }
 /* Inline per-field validation errors (spec 2026-07-22). The .invalid modifier
    borders the field in danger-deep; .field-error carries the message below
    the input so it is always proximate to what needs fixing. */

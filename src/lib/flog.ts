@@ -67,6 +67,37 @@ export function newestStamp(stores: Record<string, unknown[]>, media: { updatedA
   return newest;
 }
 
+// ─── The record sections a backup can hold ────────────────────────────────────
+// A copy of db.ts's STORE_NAMES without 'media' (photos travel in their own
+// list). It is a copy because db.ts imports this file, so this file cannot
+// import db.ts. A unit test fails when the two lists differ.
+export const FLOG_SECTIONS = [
+  'firearms', 'sessions', 'drills', 'ammunition', 'purchases',
+  'maintenance', 'malfunctions', 'magazines', 'optics', 'parts',
+  'goals', 'skills', 'skillSets', 'matches', 'classifiers', 'references',
+  'reminders', 'trash', 'meta'
+] as const;
+
+const RECORDS_NOT_IN_EXPECTED_FORM = 'This data file looks damaged (the records inside are not in the expected form). Nothing on this device was changed. Try an earlier backup.';
+
+// ─── Every photo file must be on the photo list ───────────────────────────────
+// Used by both readers. A photo file is any entry under 'media/', except the
+// empty folder marker 'media/' that other programs add when they unpack and
+// repack a backup. A photo the list does not name would be read as "not in this
+// backup", and loading would then delete the photos on the device.
+function refuseUnlistedPhotos(
+  files: readonly { name: string; size: number }[],
+  mediaMeta: readonly Record<string, unknown>[],
+): void {
+  const listed = new Set(mediaMeta.map((meta) => String(meta.file ?? '')));
+  for (const { name, size } of files) {
+    if (!name.startsWith('media/') || (name === 'media/' && size === 0)) continue;
+    if (!listed.has(name)) {
+      throw new Error('This data file looks damaged (it holds photos that its photo list does not name). Nothing on this device was changed. Try an earlier backup.');
+    }
+  }
+}
+
 // ─── One name, computed once, used in both places it is written ───────────────
 // Every photo's name goes into a .flog TWICE: as the ZIP entry name, which
 // travels as raw UTF-8 bytes, and as meta.file inside data.json, which travels
@@ -273,6 +304,7 @@ export function parseFlog(bytes: Uint8Array): Snapshot {
     owned.set(bytesFor);
     return { ...(m as unknown as Omit<Media, 'data'>), data: owned.buffer };
   });
+  refuseUnlistedPhotos(entries.map((e) => ({ name: e.name, size: e.data.length })), d.mediaMeta);
 
   return {
     exportedAt: d.exportedAt,
@@ -364,6 +396,13 @@ function parseFlogDataJson(jsonBytes: Uint8Array): {
   if (typeof d.version === 'number' && d.version > FLOG_VERSION) {
     throw new Error('This data file came from a NEWER version of FirearmLog. Update the app on this device, then pull again.');
   }
+  // A list passes the typeof check above, and reads as a log with no records.
+  if (Array.isArray(d.stores)) throw new Error(RECORDS_NOT_IN_EXPECTED_FORM);
+  // A section may be absent (older files). Present, it must be a list.
+  for (const name of FLOG_SECTIONS) {
+    const section: unknown = d.stores[name];
+    if (section !== undefined && !Array.isArray(section)) throw new Error(RECORDS_NOT_IN_EXPECTED_FORM);
+  }
   // Absent mediaMeta is fine and always was — it just means no photos. Present
   // but not an array is a damaged file, and it used to reach the callers as a
   // raw TypeError (a crash, not a message). Worse, a STRING is iterable, so the
@@ -442,6 +481,7 @@ export async function parseFlogLazy(blob: Blob): Promise<LazyFlog> {
     const file = String(meta.file ?? '');
     if (!byName.has(file)) throw new Error(`This data file looks damaged (missing ${file}).`);
   }
+  refuseUnlistedPhotos(dir, mediaMeta);
 
   const mediaBytes = mediaMeta.reduce((sum, meta) => {
     const file = String(meta.file ?? '');
