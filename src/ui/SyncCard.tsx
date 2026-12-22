@@ -8,7 +8,8 @@ import type { LazyFlog } from '../lib/flog.ts';
 import {
   countAll, exportSnapshotSources, getSettings, localLastModified, restoreFromFile, putSettings, withExclusiveIo,
 } from '../lib/db.ts';
-import { missingStoreWarning } from '../lib/restoreWarnings.ts';
+import { emptyFileWarning, missingStoreWarning, noPhotosWarning } from '../lib/restoreWarnings.ts';
+import { InlineProblem } from './InlineProblem.tsx';
 import type { AppSettings } from '../lib/types.ts';
 import { fileTooLargeMessage, storageShortfallMessage, MAX_FLOG_BYTES } from '../lib/inputLimits.ts';
 import { backupSummary, lastBackupLine, loadedBackupLine, tallySources } from '../lib/backupSize.ts';
@@ -46,7 +47,8 @@ type Stage =
   // holding his entire backup in memory. Holding the source also keeps the File
   // alive, which the reader needs for the whole restore rather than the first
   // moment of it.
-  | { name: 'confirm'; source: LazyFlog; warning: string; label: string }
+  // `notice` is the bold warning above the ordinary text, '' when there is none.
+  | { name: 'confirm'; source: LazyFlog; notice: string; warning: string; label: string }
   | { name: 'working'; message: string };
 
 export function SyncCard({ onPulled, onBackedUp }: { onPulled: () => void; onBackedUp?: () => void }) {
@@ -296,6 +298,15 @@ export function SyncCard({ onPulled, onBackedUp }: { onPulled: () => void; onBac
       const spaceMsg = storageShortfallMessage(source.mediaBytes, estimate);
       if (spaceMsg) { setStage({ name: 'idle', message: spaceMsg }); return; }
 
+      // An empty file gets its own sheet: the warning and the buttons, nothing
+      // else. Every other sentence below describes what the file holds or lacks,
+      // and would only bury the one thing that matters.
+      const empty = await emptyFileWarning(source.stores, source.mediaCount, countAll);
+      if (empty) {
+        setStage({ name: 'confirm', source, notice: empty, warning: '', label: 'Load the Empty File Anyway' });
+        return;
+      }
+
       const localStamp = await localLastModified();
       const sessions = (source.stores.sessions ?? []).length;
       const guns = (source.stores.firearms ?? []).length;
@@ -317,7 +328,10 @@ export function SyncCard({ onPulled, onBackedUp }: { onPulled: () => void; onBac
         if (label === 'Load from File') label = 'Load the File Anyway';
       }
 
-      setStage({ name: 'confirm', source, warning, label });
+      const noPhotos = await noPhotosWarning(source.stores, source.mediaCount, countAll);
+      if (noPhotos && label === 'Load from File') label = 'Load the File Anyway';
+
+      setStage({ name: 'confirm', source, notice: noPhotos, warning, label });
     } catch (e) {
       setStage({ name: 'idle', message: e instanceof Error ? e.message : 'That file could not be read.' });
     }
@@ -480,6 +494,7 @@ export function SyncCard({ onPulled, onBackedUp }: { onPulled: () => void; onBac
       {stage.name === 'confirm' && (
         <ConfirmSheet
           title="Replace this device's data?"
+          notice={stage.notice ? <InlineProblem kind="form">{stage.notice}</InlineProblem> : undefined}
           message={stage.warning}
           confirmLabel={stage.label}
           onConfirm={() => void reallyLoad(stage.source)}

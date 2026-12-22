@@ -273,6 +273,25 @@ export async function writeZipBlob(
   return new Blob([...parts, ...central, eocd], { type: 'application/octet-stream' });
 }
 
+// ─── One entry, one name ─────────────────────────────────────────────────────
+// A ZIP writes every entry's name twice: in the central directory and in the
+// local header beside the data. This app's writers put the same bytes in both,
+// so a difference means the file was edited or damaged, and a swap of two
+// photo names would otherwise load each photo under the other's record. The
+// raw bytes are compared, before any decoding.
+//
+// Limit: a swap made in BOTH places is not caught, because a backup stores
+// nothing that identifies a photo by its contents.
+// localLength is the local header's own declared length. localName may hold
+// fewer bytes than that (the lazy reader reads only as far as the directory's
+// length), so the two lengths are compared first.
+function checkZipNamesAgree(centralName: Uint8Array, localLength: number, localName: Uint8Array, decodedName: string): void {
+  if (centralName.length === localLength && centralName.every((b, i) => b === localName[i])) return;
+  throw new Error(decodedName.startsWith('media/')
+    ? 'This data file looks damaged (a photo is stored under two different names). Nothing on this device was changed. Try an earlier backup.'
+    : 'This data file looks damaged (its table of contents does not match what is stored). Nothing on this device was changed. Try an earlier backup.');
+}
+
 // ─── Directory-only reader ────────────────────────────────────────────────────
 // readZipDirectory reads the central directory of a ZIP Blob without materialising
 // any payload bytes. It exists so callers can decide which entries to read and
@@ -366,17 +385,22 @@ export async function readZipDirectory(blob: Blob): Promise<ZipDirEntry[]> {
     const commentLen = cdv.getUint16(p + 32, true);
     const localOffset = cdv.getUint32(p + 42, true);
     if (p + 46 + nameLen > cdLen) bad();
-    const name = td.decode(cd.subarray(p + 46, p + 46 + nameLen));
+    const nameBytes = cd.subarray(p + 46, p + 46 + nameLen);
+    const name = td.decode(nameBytes);
     if (method !== 0) throw new Error('This data file uses a packing method FirearmLog does not write.');
 
     // Read the local header to find dataStart — same as readZip, but via a
     // tiny slice of the blob rather than an in-memory Uint8Array.
     if (localOffset < 0 || localOffset + 30 > len) bad();
-    const lhBuf = await readRange(blob, localOffset, localOffset + 30);
+    // One read covers the fixed header and a name as long as the directory's,
+    // clamped to the end of the file.
+    const lhBuf = await readRange(blob, localOffset, Math.min(localOffset + 30 + nameLen, len));
     const lhv = new DataView(lhBuf);
     if (lhv.getUint32(0, true) !== 0x04034b50) bad();
     const lNameLen = lhv.getUint16(26, true);
     const lExtraLen = lhv.getUint16(28, true);
+    if (localOffset + 30 + lNameLen > len) bad();
+    checkZipNamesAgree(nameBytes, lNameLen, new Uint8Array(lhBuf, 30), name);
     const dataStart = localOffset + 30 + lNameLen + lExtraLen;
     // compSize must fit inside the file (also blocks a multi-GB slice alloc).
     if (compSize > len || dataStart < 0 || dataStart + compSize > len) bad();
@@ -406,7 +430,10 @@ export async function readZipEntry(blob: Blob, entry: ZipDirEntry): Promise<Uint
   return data;
 }
 
-// ─── Original readZip (reference implementation — do not modify) ───────────────
+// ─── Original readZip (reference implementation) ─────────────────────────────
+// Do not modify, with one approved exception: the check that an entry's two
+// names are equal (checkZipNamesAgree and its bounds check) was added here and
+// in readZipDirectory, so that both readers refuse the same files.
 export function readZip(bytes: Uint8Array): ZipEntry[] {
   const td = new TextDecoder();
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -440,7 +467,8 @@ export function readZip(bytes: Uint8Array): ZipEntry[] {
     const commentLen = v.getUint16(p + 32, true);
     const localOffset = v.getUint32(p + 42, true);
     if (p + 46 + nameLen > len) bad();
-    const name = td.decode(bytes.subarray(p + 46, p + 46 + nameLen));
+    const nameBytes = bytes.subarray(p + 46, p + 46 + nameLen);
+    const name = td.decode(nameBytes);
     if (method !== 0) throw new Error('This data file uses a packing method FirearmLog does not write.');
 
     // The local header the directory points at must exist and be a real header.
@@ -448,6 +476,8 @@ export function readZip(bytes: Uint8Array): ZipEntry[] {
     if (v.getUint32(localOffset, true) !== 0x04034b50) bad();
     const lNameLen = v.getUint16(localOffset + 26, true);
     const lExtraLen = v.getUint16(localOffset + 28, true);
+    if (localOffset + 30 + lNameLen > len) bad();
+    checkZipNamesAgree(nameBytes, lNameLen, bytes.subarray(localOffset + 30, localOffset + 30 + lNameLen), name);
     const dataStart = localOffset + 30 + lNameLen + lExtraLen;
     // compSize must fit inside the file (also blocks a multi-GB slice alloc).
     if (compSize > len || dataStart < 0 || dataStart + compSize > len) bad();
