@@ -28,6 +28,7 @@
 import type { Ammunition, DrillResult, Firearm, Session, SessionGun } from '../types.ts';
 import { deductUsageFromStock, usageThatMovedStock } from '../costing.ts';
 import { ammoLabel } from '../csvTables.ts';
+import { canCount } from '../canCount.ts';
 import { guessCategory } from './pistolTracker.ts';
 import { cellAt } from './csvParse.ts';
 import type { ParsedCsv } from './csvParse.ts';
@@ -167,11 +168,9 @@ export function skippedSummaryLines(plan: ImportPlan): string[] {
  * The figures come from deductUsageFromStock, which is the call the commit
  * itself uses, so this cannot describe one thing and do another.
  *
- * A can cannot go below zero, so when the rows name more rounds than the can
- * holds, fewer come off than the rows asked for. This used to print the asking
- * figure and then promise that removing the import would put THAT back, which
- * was two false sentences at once: a can of 100 emptied by an import of 150 was
- * described as losing 150 and coming back to 150.
+ * When the rows name more rounds than the can holds, the can goes short: its
+ * stored count goes below zero, it shows 0 here as everywhere, and the extra
+ * sentence says how short it will be.
  */
 export function ammoEffectLines(
   sessions: readonly Session[],
@@ -185,12 +184,13 @@ export function ammoEffectLines(
   for (const row of realised) {
     const can = ammunition.find((a) => a.id === row.ammoId);
     if (!can) continue;
-    const left = (can.quantity || 0) - row.taken;
-    lines.push(`${ammoLabel(can)}: ${plural(row.taken, 'round comes', 'rounds come')} off, leaving ${left}.`);
-    if (row.requested > row.taken) {
-      lines.push(
-        `These rows name ${row.requested} rounds for that can, which is ${row.requested - row.taken} more than it holds. A can does not go below zero, so only what is there comes off.`,
-      );
+    const before = canCount(can.quantity);
+    const after = canCount((can.quantity || 0) - row.taken);
+    lines.push(`${ammoLabel(can)}: ${plural(row.taken, 'round comes', 'rounds come')} off, leaving ${after.shown}.`);
+    if (after.short > 0) {
+      lines.push(before.short > 0
+        ? `These rows name ${plural(row.requested, 'round', 'rounds')} for that can, which is already ${before.short} short. It will show 0 rounds, ${after.short} short, until you add the purchase or correct the count.`
+        : `These rows name ${plural(row.requested, 'round', 'rounds')} for that can, which holds ${before.shown}. The can will show 0 rounds, ${after.short} short, until you add the purchase or correct the count.`);
     }
   }
   lines.push('Removing this import puts back what it took.');

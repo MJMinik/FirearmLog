@@ -11,7 +11,8 @@
 // The last test (item 15) is a demonstration of current behaviour, not a failing property; it passes.
 //
 // FINDINGS ARE NUMBERED F1.. in the test names so a report and a failure line up. F11 to F14 are
-// fixed and now run in tests/prop-flog-refusals.test.ts; their numbers are not reused. Every test below
+// fixed and now run in tests/prop-flog-refusals.test.ts, and F8 is fixed and runs as sentence 1 in
+// tests/prop-short-cans.test.ts; their numbers are not reused. Every test below
 // except the item 15 demonstration was run against the real code and FAILS (seed and shrunk
 // counterexample in /tmp/fl-report2.md). Each is a plain Error-or-identical style property, never a
 // weakened one. A failure that needs a hand-edited or damaged file is said so in the comment above it.
@@ -19,7 +20,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
 import {
-  computeFifoCosts, costPerRoundAfterBuy, costTotals, gunOwnershipSpend, gunSpend, inventoryAfterUsageChange, sessionAmmoCost,
+  computeFifoCosts, costPerRoundAfterBuy, costTotals, gunOwnershipSpend, gunSpend, sessionAmmoCost,
   usageThatMovedStock,
 } from '../src/lib/costing.ts';
 import type { AmmoLike, CostPurchaseLike, CostSessionLike } from '../src/lib/costing.ts';
@@ -124,29 +125,6 @@ test('F7 (rule 11, beyond the rule as worded): hitFactor never hands back NaN or
       assert.ok(hf === null || Number.isFinite(hf), `hitFactor(${points}, ${time}) = ${hf}`);
     }),
     { numRuns: 100 },
-  );
-});
-
-// ---- Rule 6 / P1: the session path loses nothing only while stock covers the session ----------
-// Call sites (the app does exactly this):
-//   save a session   src/ui/SessionForm.tsx:1068-1070  inventoryAfterUsageChange(ammoLib, baselineUsage, targetUsage)
-//   delete a session src/ui/sessionDelete.ts:27        inventoryAfterUsageChange(ammo, session.ammoUsage ?? [], [])
-//   restore it       src/ui/sessionDelete.ts:40        inventoryAfterUsageChange(ammo, [], session.ammoUsage ?? [])
-// Nothing stops the form logging more rounds than the can holds (SessionForm.tsx:947 only refuses negative or
-// non-finite counts). The save clamps the can at 0 and keeps no record of the shortfall; the delete then gives
-// back the FULL logged amount.
-const usageOf = fc.record({ quantity: fc.integer({ min: 0, max: 300 }), rounds: fc.integer({ min: 0, max: 400 }) });
-test('F8 (rule 6, session path): logging a session then deleting it returns the can to its starting quantity, whatever the can held', () => {
-  fc.assert(
-    fc.property(usageOf, ({ quantity, rounds }) => {
-      const can: AmmoLike[] = [{ id: 'a1', quantity, costPerRound: 0 } as AmmoLike];
-      const usage = [{ ammoId: 'a1', rounds }];
-      const saved = inventoryAfterUsageChange(can, [], usage).get('a1') ?? quantity;
-      const afterSave: AmmoLike[] = [{ ...can[0], quantity: saved }];
-      const afterDelete = inventoryAfterUsageChange(afterSave, usage, []).get('a1') ?? saved;
-      assert.equal(afterDelete, quantity, `the can held ${quantity}, ${rounds} were logged, then the session was deleted`);
-    }),
-    { numRuns: 300 },
   );
 });
 

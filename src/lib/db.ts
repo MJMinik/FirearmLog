@@ -1443,13 +1443,13 @@ export interface CommitImportBatchInput {
  * never taken: 1000 became 1150 on a delete, which is stock that never existed.
  *
  * SHARING ONE CALL BETWEEN THE TWO DIRECTIONS WAS NOT ENOUGH, and the second
- * instance of that same class proved it: a can cannot go below zero, so an
- * import of 150 rounds against a can holding 100 takes 100, while a restore
- * computed from the same rows hands back 150. One shared function does not make
- * two directions agree when the function is not invertible. So the deduction
- * WRITES DOWN what it actually took (deductUsageFromStock, stored on the history
- * entry at `ammoDeducted`) and the undo plays that record back
- * (restoreDeductedStock) instead of working out a figure of its own.
+ * instance of that same class proved it: while a can was stopped at zero, an
+ * import of 150 rounds against a can holding 100 took 100, while a restore
+ * computed from the same rows handed back 150. So the deduction WRITES DOWN what
+ * it took (deductUsageFromStock, stored on the history entry at `ammoDeducted`)
+ * and the undo plays that record back (restoreDeductedStock) instead of working
+ * out a figure of its own. A can may now go below zero, so a new record's
+ * `taken` is what was asked; a record from an earlier build can hold less.
  */
 export async function commitImportBatch(input: CommitImportBatchInput): Promise<CsvImportHistoryEntry> {
   return withIoGuard('this import', () => commitImportBatchInner(input));
@@ -1981,8 +1981,8 @@ async function undoImportBatchInner(batchId: string): Promise<UndoImportResult> 
         const stored = historyFromRow(historyRow);
         // WHAT THE COMMIT ACTUALLY TOOK, read back rather than recomputed. A
         // figure worked out here from the rows would be what the import ASKED
-        // for, and an import of 150 rounds against a can holding 100 only ever
-        // took 100: handing back 150 invents 50 rounds. Written down at commit
+        // for, and an earlier build's import of 150 rounds against a can holding
+        // 100 only ever took 100: handing back 150 invents 50 rounds. Written down at commit
         // (deductUsageFromStock), played back here, so the two directions are no
         // longer two calculations that have to agree.
         const ledger = stored.find((e) => e.batchId === batchId)?.ammoDeducted;
@@ -2001,8 +2001,8 @@ async function undoImportBatchInner(batchId: string): Promise<UndoImportResult> 
         // that an import of 150 emptied came back as 150, and 50 rounds were
         // invented. Nothing about a rebuilt entry says how much of the ask a can
         // could give, so the full ask is the one figure it cannot justify, and
-        // there is no other figure to derive: the clamp only ever leaves a can
-        // at zero, and a can at zero today may have been bought up since.
+        // there is no other figure to derive. An entry with no record, whoever
+        // wrote it (this build included), puts nothing back.
         //
         // So it changes no count at all. That is the only answer here that
         // cannot invent a round, it is correctable on the Ammo screen, and it is

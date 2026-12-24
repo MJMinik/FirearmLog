@@ -11,7 +11,10 @@ import { activeOnly } from '../lib/softDelete.ts';
 import { formatDayKey, todayKey } from '../lib/dates.ts';
 import { newId } from '../lib/id.ts';
 import { stampNew, stampUpdate } from '../lib/stamps.ts';
-import { isLinkableGunCategory, linkedGunIdForSave, purchaseAmmoLink, roundsFired } from '../lib/costing.ts';
+import {
+  canQuantityWithoutPurchase, canQuantityWithPurchase, isLinkableGunCategory, linkedGunIdForSave,
+  purchaseCanAndRounds, purchaseStockLink, roundsFired,
+} from '../lib/costing.ts';
 import { buildCostsView } from '../lib/costsView.ts';
 import { recentValues } from '../lib/suggest.ts';
 import { filterHidden } from '../lib/listEdits.ts';
@@ -333,7 +336,7 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
         setCategory(p.category);
         setItem(p.item); setVendor(p.vendor);
         setCost(p.cost ? String(p.cost) : '');
-        const link = purchaseAmmoLink(p);
+        const link = purchaseCanAndRounds(p); // with or without a price
         setRounds(link ? String(link.rounds) : '');
         setAmmoId(link?.ammoId ?? '');
         setAddToInv(p.addedToInventory === true);
@@ -347,13 +350,12 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
 
   /** Undo the inventory bump a previously saved version of this purchase made. */
   async function reverseOldBump(p: Purchase) {
-    if (!p.addedToInventory) return;
-    const link = purchaseAmmoLink(p);
+    const link = purchaseStockLink(p);
     if (!link) return;
     const can = await getOne<Ammunition>('ammunition', link.ammoId);
     if (!can) return;
     await putOne('ammunition', stampUpdate(
-      { ...can, quantity: Math.max(0, (can.quantity || 0) - link.rounds) }, Date.now()));
+      { ...can, quantity: canQuantityWithoutPurchase(can.quantity, link.rounds) }, Date.now()));
   }
 
   function saveProblem(): SaveProblem {
@@ -405,7 +407,7 @@ export function PurchaseForm({ id, onSaved, onCancel, onDirtyChange, onSaverChan
         const can = await getOne<Ammunition>('ammunition', fields.ammoId as string);
         if (can) {
           await putOne('ammunition', stampUpdate(
-            { ...can, quantity: (can.quantity || 0) + (r ?? 0) }, now));
+            { ...can, quantity: canQuantityWithPurchase(can.quantity, r ?? 0) }, now));
         }
       }
       onDirtyChange?.(false);

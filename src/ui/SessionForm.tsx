@@ -16,6 +16,7 @@ import { newId } from '../lib/id.ts';
 import { stampNew, stampUpdate } from '../lib/stamps.ts';
 import { drillsForContext } from '../lib/drillFilter.ts';
 import { inventoryAfterUsageChange } from '../lib/costing.ts';
+import { canCount } from '../lib/canCount.ts';
 import {
   MALF_TYPES, CLEAR_METHODS, mergeOptions, magazinesForFirearm, parseRoundCount,
   malfHasContent, type MalfRow
@@ -1494,8 +1495,26 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
         <div className={`card${problem?.field === 'ammo' ? ' problem-group' : ''}`}>
           <h2 id="session-ammo-heading">Ammo Used</h2>
           <FieldProblem id="session-ammo-err" problem={problem} field="ammo" />
-          {ammoRows.map((r, i) => (
-            <div className="row" key={i}>
+          {ammoRows.map((r, i) => {
+            // The line that says, before Save, that these rows will leave their can short. It blocks nothing.
+            const shortLine = (() => {
+              const can = ammoLib.find((a) => a.id === r.ammoId);
+              // One line per can, under its first row, for all of that can's rows added together.
+              if (planned || !can || ammoRows.findIndex((x) => x.ammoId === r.ammoId) !== i) return null;
+              const logging = ammoRows.reduce((t, x) => t + (x.ammoId === can.id ? Number(x.rounds) || 0 : 0), 0);
+              // What the can can give: its stored count, plus what this same logged session already took.
+              const taken = original && !original.planned ? (original.ammoUsage ?? []) : [];
+              const gives = taken.reduce((t, u) => t + (u.ammoId === can.id ? u.rounds || 0 : 0), can.quantity || 0);
+              if (!(logging > 0 && logging > gives)) return null;
+              const will = `Logging ${logging.toLocaleString()} will leave it ${(logging - gives).toLocaleString()} short. If you bought more, add the purchase under Costs & Purchases. If this is the wrong can, change it.`;
+              const { shown, short } = canCount(gives);
+              return short > 0 ? `${ammoLabel(can)} is already ${short.toLocaleString()} short. ${will}`
+                : shown === 0 ? `${ammoLabel(can)} is empty. ${will}`
+                : `${ammoLabel(can)} holds ${shown.toLocaleString()}. ${will}`;
+            })();
+            return (
+            <Fragment key={i}>
+            <div className="row">
               <select className="category-pick ammo-pick" aria-label={`Ammo ${i + 1}`} value={r.ammoId}
                 onChange={(e) => { setAmmoTouched(true); setAmmoRows((p) => p.map((x, n) => n === i ? { ...x, ammoId: e.target.value } : x)); if (problem?.field === 'ammo') setProblem(null); }}>
                 <option value="">Pick ammo…</option>
@@ -1509,11 +1528,21 @@ export function SessionForm({ id, initialPlanned, convert, initialDate, onSaved,
               </select>
               <input className="rounds-input" type="number" inputMode="numeric" min="0"
                 placeholder="rounds" aria-label={`Rounds of ammo ${i + 1}`} value={r.rounds}
+                aria-describedby={shortLine ? `session-ammo-short-${i}` : undefined}
                 onChange={(e) => { setAmmoTouched(true); setAmmoRows((p) => p.map((x, n) => n === i ? { ...x, rounds: e.target.value } : x)); if (problem?.field === 'ammo') setProblem(null); }} />
               <button className="icon-btn" aria-label="Remove ammo row"
                 onClick={() => { setTouched(true); setAmmoTouched(true); setAmmoRows((prev) => prev.filter((_, x) => x !== i)); }}><Icon name="close" size={18} /></button>
             </div>
-          ))}
+            {/* A live region that arrives already filled (a saved session opening, or the first ammo row
+                appearing with its count) may not be announced, so the rounds box also points at the line. */}
+            <div role="status">
+              {shortLine && (
+                <p id={`session-ammo-short-${i}`} className="report-note warn" style={{ marginBottom: 10 }}>{shortLine}</p>
+              )}
+            </div>
+            </Fragment>
+            );
+          })}
           <button className="button secondary" onClick={() => { setTouched(true); setAmmoTouched(true); setAmmoRows((prev) => [...prev, { ammoId: '', rounds: '' }]); }}>
             + Add Ammo
           </button>

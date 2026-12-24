@@ -193,9 +193,9 @@ test('inventory math: new session, edit, and delete all reduce to one delta rule
   next = inventoryAfterUsageChange(ammo, [{ ammoId: 'am-1', rounds: 100 }], [{ ammoId: 'am-2', rounds: 100 }]);
   assert.equal(next.get('am-1'), 600);
   assert.equal(next.get('am-2'), 0);
-  // Never below zero; unchanged cans aren't touched.
+  // More than the can holds leaves it short (below zero); unchanged cans aren't touched.
   next = inventoryAfterUsageChange(ammo, [], [{ ammoId: 'am-2', rounds: 250 }]);
-  assert.equal(next.get('am-2'), 0);
+  assert.equal(next.get('am-2'), -150);
   assert.equal(next.has('am-1'), false);
 });
 

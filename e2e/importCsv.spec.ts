@@ -427,8 +427,8 @@ test('a guess is shown as a guess, and stops being one when you overrule it', as
 // the rows name, which is the ordinary shape of importing a back-log against
 // today's on-hand count, and is where the two directions came apart.
 for (const c of [
-  { name: 'more in the can than the rows name', start: 1000, comesOff: 250, left: 750 },
-  { name: 'less in the can than the rows name', start: 100, comesOff: 100, left: 0 },
+  { name: 'more in the can than the rows name', start: 1000, shown: 750, stored: 750 },
+  { name: 'less in the can than the rows name', start: 100, shown: 0, stored: -150 },
 ]) {
   test(`an import takes rounds off the can and removing it puts exactly those back, with ${c.name}`, async ({ page }) => {
     await page.goto('/');
@@ -444,17 +444,19 @@ for (const c of [
     await page.getByTestId('import-csv-gun-0').selectOption('create');
     await page.getByTestId('import-csv-continue-guns').click();
 
-    // Said before it happens, not discovered on the Ammo screen afterwards, and
-    // said about what actually comes off rather than what the rows asked for.
-    await expect(page.getByTestId('import-csv-ammo').first()).toContainText(`${c.comesOff} rounds come off`);
-    await expect(page.getByTestId('import-csv-ammo').first()).toContainText(`leaving ${c.left}`);
-    if (c.comesOff < 250) {
-      await expect(page.getByTestId('import-csv-ammo').nth(1)).toContainText('name 250 rounds for that can');
+    // Said before it happens, not discovered on the Ammo screen afterwards. A can
+    // that will go short shows 0 and the next line says how short.
+    await expect(page.getByTestId('import-csv-ammo').first()).toContainText('250 rounds come off');
+    await expect(page.getByTestId('import-csv-ammo').first()).toContainText(`leaving ${c.shown}.`);
+    if (c.stored < 0) {
+      await expect(page.getByTestId('import-csv-ammo').nth(1)).toHaveText(
+        'These rows name 250 rounds for that can, which holds 100. The can will show 0 rounds, 150 short, until you add the purchase or correct the count.',
+      );
     }
 
     await page.getByTestId('import-csv-commit').click();
     await expect(page.getByTestId('import-csv-report')).toBeVisible();
-    expect(await ammoQuantity(page, 'am-e2e')).toBe(c.left);
+    expect(await ammoQuantity(page, 'am-e2e')).toBe(c.stored);
 
     await page.getByTestId('import-csv-report-undo').click();
     await page.getByRole('button', { name: 'Remove it' }).click();

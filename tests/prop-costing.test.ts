@@ -8,7 +8,8 @@
 //   5b. A firearm's or optic's own pricePaid never changes costTotals; gunOwnershipSpend
 //       charges pricePaid to that gun and to no other gun.
 //   6.  Ammo stock: a deduction followed by its undo returns stock to where it started,
-//       and on-hand is never below zero.
+//       and a deduction, a usage change and an undo are plain subtraction and
+//       addition (a can may go below zero; see also tests/prop-short-cans.test.ts).
 //   7.  FIFO: cost assigned to rounds fired from a can never exceeds what was paid for
 //       that can's purchases, and rounds covered never exceed rounds purchased.
 import { test } from 'node:test';
@@ -519,8 +520,8 @@ const stepSession = (cans: AmmoLike[], before: UsageLike[], after: UsageLike[]) 
   applyStock(cans, inventoryAfterUsageChange(cans, before, after));
 
 test('rule 6 (session path): logging a session then deleting it returns the cans to where they started, when the cans held enough', () => {
-  // RESTRICTION: every can holds at least what the session used. Without it the clamp at zero throws
-  // information away and the delete hands back more than was taken: a recorded finding.
+  // Every can here holds at least what the session used. The unrestricted rule is
+  // tests/prop-short-cans.test.ts.
   fc.assert(
     fc.property(stockCans, sessionUsage, (cans, usage) => {
       const wanted = new Map<string, number>();
@@ -552,30 +553,49 @@ test('rule 6 (session path): editing a session and putting it back returns the c
   );
 });
 
-test('rule 6: on-hand is never below zero after a deduction, a usage change or an undo (even for damaged usage)', () => {
+test('rule 6: a deduction and a usage change are exact arithmetic even for damaged usage; the undo is for counts of 0 or more, or NaN', () => {
   const messyUsage = fc.array(
     fc.record({ ammoId: fc.constantFrom(...AMMO_IDS, 'a-gone'), rounds: fc.oneof(fc.integer({ min: 0, max: 800 }), fc.integer({ min: -50, max: 0 }), fc.double({ min: 0, max: 100, noNaN: true }), fc.constant(NaN)) }),
     { maxLength: 5 },
   );
+  const sumFor = (usage: UsageLike[], id: string) => usage.reduce((t, u) => (u.ammoId === id ? t + (u.rounds || 0) : t), 0);
   fc.assert(
     fc.property(stockCans, messyUsage, messyUsage, fc.nat(), (ammo, before, after, keep) => {
-      const nonNegative = (m: Map<string, number>, label: string) => {
-        for (const [id, q] of m) assert.ok(q >= 0, `${label}: ${id} = ${q}`);
-      };
+      const start = quantities(ammo);
+      const deducted: Record<string, number> = {};
+      const changed: Record<string, number> = {};
+      for (const a of ammo) {
+        const want = sumFor(after, a.id);
+        if (want !== 0) deducted[a.id] = start[a.id] - want;
+        // Summed as the app sums it (new rows added, then old rows taken away), so floats agree exactly.
+        let delta = sumFor(after, a.id);
+        for (const u of before) if (u.ammoId === a.id) delta -= u.rounds || 0;
+        if (delta !== 0) changed[a.id] = start[a.id] - delta;
+      }
       const deduction = deductUsageFromStock(ammo, after);
-      nonNegative(deduction.quantities, 'deduct');
-      nonNegative(inventoryAfterUsageChange(ammo, before, after), 'usage change');
+      assert.deepEqual(Object.fromEntries(deduction.quantities), deducted, 'deduct');
+      for (const row of deduction.realised) assert.equal(row.taken, row.requested);
+      assert.deepEqual(Object.fromEntries(inventoryAfterUsageChange(ammo, before, after)), changed, 'usage change');
       // Undo with only part of the batch still deducted (the rest went to the Trash and was handed back).
-      const still: UsageLike[] = after.slice(0, keep % (after.length + 1));
       const afterDeduct = applyStock(ammo, deduction.quantities);
-      nonNegative(restoreDeductedStock(afterDeduct, deduction.realised, still), 'restore');
-      nonNegative(restoreDeductedStock(afterDeduct, deduction.realised, after), 'restore (whole batch)');
+      // NOT ASSERTED: what the undo does with a NEGATIVE round count (damaged data only). Those rows are left out of
+      // the undo here; its shortfall pooling, which this change did not touch, does not reverse them. NaN rows stay in
+      // (the undo reads them as 0).
+      const sound = after.filter((u) => !(u.rounds < 0));
+      for (const still of [sound.slice(0, keep % (sound.length + 1)), sound]) {
+        const want: Record<string, number> = {};
+        for (const a of afterDeduct) {
+          const back = sumFor(still, a.id);
+          if (back !== 0) want[a.id] = a.quantity + back;
+        }
+        assert.deepEqual(Object.fromEntries(restoreDeductedStock(afterDeduct, deduction.realised, still)), want, 'restore');
+      }
     }),
     { numRuns: 300 },
   );
 });
 
-test('rule 6: an undo given a ledger it did not make still never drives a can below zero', () => {
+test('rule 6: an undo given a ledger it did not make never takes a can that holds 0 or more below zero', () => {
   const ledgerRow = fc.record({
     ammoId: fc.constantFrom(...AMMO_IDS, 'a-gone'),
     requested: fc.integer({ min: 0, max: 400 }),
