@@ -8,6 +8,7 @@
 // deduction leaves behind lives in the import history, so its definition sits
 // with the rest of the data model. Type-only, so nothing here gains a runtime
 // dependency.
+import { canCount } from './canCount.ts';
 import type { RealisedDeduction } from './types.ts';
 
 // ---- Narrow shapes (structural typing keeps tests dependency-free and
@@ -132,11 +133,13 @@ export const isFirearmPurchase = (p: CostPurchaseLike): boolean =>
   p.category.toLowerCase() === 'firearm';
 
 /**
- * Which ammo can a purchase feeds, and how many rounds. Reads the formal
- * fields first, then falls back to the `legacy` bag so data Michael imported
- * BEFORE these fields existed still costs correctly without a re-import.
+ * Which ammo can a purchase names, and how many rounds, whatever was paid for
+ * it. Reads the formal fields first, then falls back to the `legacy` bag so data
+ * Michael imported BEFORE these fields existed is still read correctly without a
+ * re-import. The stock take-back and the Edit Purchase screen use this: rounds
+ * bought with no price typed are still rounds on the can.
  */
-export function purchaseAmmoLink(p: CostPurchaseLike): { ammoId: string; rounds: number } | null {
+export function purchaseCanAndRounds(p: CostPurchaseLike): { ammoId: string; rounds: number } | null {
   if (!isAmmoPurchase(p)) return null;
   const ammoId = (typeof p.ammoId === 'string' && p.ammoId)
     || (typeof p.legacy?.ammoId === 'string' && p.legacy.ammoId)
@@ -144,8 +147,40 @@ export function purchaseAmmoLink(p: CostPurchaseLike): { ammoId: string; rounds:
   const rounds = typeof p.rounds === 'number' && Number.isFinite(p.rounds) && p.rounds > 0
     ? p.rounds
     : money(p.legacy?.rounds);
-  if (!ammoId || !(rounds > 0) || !(paid(p.cost) > 0)) return null;
+  if (!ammoId || !(rounds > 0)) return null;
   return { ammoId, rounds };
+}
+
+/** The same, for COSTING: a purchase with no price is not a priced lot. */
+export function purchaseAmmoLink(p: CostPurchaseLike): { ammoId: string; rounds: number } | null {
+  return paid(p.cost) > 0 ? purchaseCanAndRounds(p) : null;
+}
+
+/** What a SAVED purchase put on a can, so it can be taken back off. Null when it
+ *  was not added to inventory or does not name a can and rounds. */
+export function purchaseStockLink(
+  p: CostPurchaseLike & { addedToInventory?: boolean },
+): { ammoId: string; rounds: number } | null {
+  return p.addedToInventory ? purchaseCanAndRounds(p) : null;
+}
+
+/** A can's stored count once a purchase's rounds are put on it. */
+export const canQuantityWithPurchase = (quantity: number | undefined, rounds: number): number =>
+  (quantity || 0) + rounds;
+
+/** A can's stored count once a purchase's rounds are taken back off it. It may
+ *  go below zero: the rounds were already shot, and the can is short. */
+export const canQuantityWithoutPurchase = (quantity: number | undefined, rounds: number): number =>
+  (quantity || 0) - rounds;
+
+/**
+ * The count to store from the Edit Ammo screen. A SHORT can's count box opens
+ * empty, and left empty the stored count stays as it is, so editing a can's
+ * notes never erases a shortfall. Any number typed, 0 included, replaces it. For
+ * a can that is not short, `typed` is used as it always was.
+ */
+export function editedCanQuantity(boxText: string, typed: number, stored: number | undefined): number {
+  return boxText.trim() === '' && canCount(stored).short > 0 ? Number(stored) : typed;
 }
 
 /** A match's entry fee — entryFee if set, else the old app's `cost` field. */
@@ -520,7 +555,8 @@ export function gunOwnershipSpend(
 /**
  * New on-hand quantities after a session's ammo usage changes from `before`
  * to `after` (either may be empty — covers new session, edit, and delete).
- * Returns only the cans whose count changed. Never goes below zero.
+ * Returns only the cans whose count changed. A count may go below zero: that
+ * can is short (canCount.ts says how it is shown).
  */
 export function inventoryAfterUsageChange(
   ammo: AmmoLike[],
@@ -535,7 +571,7 @@ export function inventoryAfterUsageChange(
     if (d === 0) continue;
     const a = ammo.find((x) => x.id === ammoId);
     if (!a) continue;
-    out.set(ammoId, Math.max(0, (a.quantity || 0) - d));
+    out.set(ammoId, (a.quantity || 0) - d);
   }
   return out;
 }
@@ -552,20 +588,13 @@ export interface StockDeduction {
 }
 
 /**
- * Take a set of rounds off the cans, and say what that actually did.
+ * Take a set of rounds off the cans, and say what that did.
  *
- * WHY THIS RETURNS A RECORD RATHER THAN QUANTITIES ALONE. `Math.max(0, ...)`
- * makes the deduction NOT INVERTIBLE: a can of 100 that an import of 150 empties
- * loses 100, and nothing in the new quantity says whether 100 or 150 was asked
- * for. Two directions computed from the same request therefore disagree by
- * whatever the clamp swallowed, and the difference lands in the shooter's
- * on-hand count as rounds that were never fired and never bought. Sharing ONE
- * function between the two directions does not fix that, because the function is
- * not injective: the shared call was already in place when a can of 100 came
- * back as 150.
- *
- * So the deduction writes down what it did, and restoreDeductedStock replays
- * that number. The restore no longer computes anything that could differ.
+ * WHY THIS RETURNS A RECORD RATHER THAN QUANTITIES ALONE. The import keeps what
+ * it took, and its undo plays THAT back (restoreDeductedStock) rather than
+ * working out a figure of its own. A count may go below zero, so `taken` is now
+ * always `requested`. Records written by an earlier build, which stopped a can
+ * at zero, can hold a smaller `taken`, and they are still honoured as written.
  */
 export function deductUsageFromStock(
   ammo: AmmoLike[],
@@ -579,13 +608,9 @@ export function deductUsageFromStock(
     if (want === 0) continue;
     const a = ammo.find((x) => x.id === ammoId);
     if (!a) continue;
-    const held = a.quantity || 0;
-    // The same arithmetic inventoryAfterUsageChange does, with the part it threw
-    // away kept: `taken` is read back OFF the clamped result, so it is by
-    // construction the amount the can really lost.
-    const left = Math.max(0, held - want);
-    quantities.set(ammoId, left);
-    realised.push({ ammoId, requested: want, taken: held - left });
+    // The same arithmetic inventoryAfterUsageChange does.
+    quantities.set(ammoId, (a.quantity || 0) - want);
+    realised.push({ ammoId, requested: want, taken: want });
   }
   return { quantities, realised };
 }
@@ -605,8 +630,9 @@ export function deductUsageFromStock(
  * features and both were measured at 350 where 500 was owed.
  *
  * HOW MANY go back is what the ledger is for. `requested - taken` is the part of
- * the ask that no can ever gave up, because a can does not go below zero, and
- * that part can never come back: it was never anywhere.
+ * the ask that no can ever gave up, and that part can never come back: it was
+ * never anywhere. Only a record written by an earlier build, which stopped a can
+ * at zero, has such a part.
  *
  * Rounds whose session has since gone to the Trash are not in `stillDeducted` at
  * all (usageThatMovedStock), because trashing handed them back already

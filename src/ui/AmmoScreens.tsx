@@ -11,7 +11,8 @@ import { activeOnly } from '../lib/softDelete.ts';
 import { todayKey } from '../lib/dates.ts';
 import { newId } from '../lib/id.ts';
 import { stampNew, stampUpdate } from '../lib/stamps.ts';
-import { ammoCurrentCostPerRound, costPerRoundAfterBuy, lowAmmo } from '../lib/costing.ts';
+import { ammoCurrentCostPerRound, costPerRoundAfterBuy, editedCanQuantity, lowAmmo } from '../lib/costing.ts';
+import { canCount } from '../lib/canCount.ts';
 import { combinedCan, findSameAmmo, repointAmmoUsage, repointPurchaseIds } from '../lib/ammoMerge.ts';
 import { optionsWithStored } from '../lib/competition.ts';
 import { recentValues } from '../lib/suggest.ts';
@@ -28,6 +29,18 @@ import { revealProblem } from './revealProblem.ts';
 
 export const ammoLabel = (a: Pick<Ammunition, 'brand' | 'caliber' | 'grain' | 'bulletType'>): string =>
   [a.brand, a.caliber, a.grain && `${a.grain}gr`, a.bulletType].filter(Boolean).join(' ');
+
+/** A can's count inside a sentence: "200 rounds on hand", or "0 rounds on hand, 50 short". */
+const onHandText = (stored: number): string => {
+  const { shown, short } = canCount(stored);
+  return `${shown.toLocaleString()} ${shown === 1 ? 'round' : 'rounds'} on hand${short > 0 ? `, ${short.toLocaleString()} short` : ''}`;
+};
+
+/** A can's count as a figure: "200 rds", or "0 rds · 50 short". */
+const roundsFigure = (stored: number): string => {
+  const { shown, short } = canCount(stored);
+  return `${shown.toLocaleString()} rds${short > 0 ? ` · ${short.toLocaleString()} short` : ''}`;
+};
 
 export function AmmoScreen({ refreshKey, onBack, openForm }: {
   refreshKey: number; onBack: () => void; openForm: (id?: string) => void;
@@ -76,7 +89,7 @@ export function AmmoScreen({ refreshKey, onBack, openForm }: {
             const inCan = ammoCurrentCostPerRound(a.id, purchases, sessions);
             const perRound = inCan ?? (a.costPerRound > 0 ? a.costPerRound : null);
             return (
-              <button className="row-tap" key={a.id} onClick={() => openForm(a.id)}>
+              <button className="row-tap" key={a.id} onClick={() => openForm(a.id)} style={canCount(a.quantity).short > 0 ? { flexWrap: 'wrap' } : undefined}>
                 <span className="label">
                   {ammoLabel(a) || 'Unnamed ammo'}
                   <div className="row-sub">
@@ -85,8 +98,10 @@ export function AmmoScreen({ refreshKey, onBack, openForm }: {
                       : 'No cost info yet'}
                   </div>
                 </span>
-                <span className="value">
-                  {(a.quantity || 0).toLocaleString()} rds
+                {/* A short can's longer figure drops to its own line when the name leaves no room, and wraps
+                    there if it must, so it is never clipped on a narrow screen or at large text. */}
+                <span className="value" style={canCount(a.quantity).short > 0 ? { flexShrink: 1, marginLeft: 'auto' } : undefined}>
+                  {roundsFigure(a.quantity)}
                   {low.has(a.id) && <span className="badge warn-badge" style={{ marginLeft: 6 }}>Low</span>}
                 </span>
               </button>
@@ -177,7 +192,8 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
         // A NEW can still starts on 'FMJ' (the useState default above) — this
         // only touches what an EXISTING can loads as.
         setBulletType(a.bulletType);
-        setQuantity(String(a.quantity || 0));
+        // A short can's count box opens EMPTY, not at 0: left empty, Save keeps the stored count.
+        setQuantity(canCount(a.quantity).short > 0 ? '' : String(a.quantity || 0));
         setCostPerRound(a.costPerRound > 0 ? String(a.costPerRound) : '');
         setNotes(a.notes);
         setLoaded(true); // AUDIT FIX: seed dirty baseline now, not before load.
@@ -202,13 +218,19 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
   const buying = prN > 0 && pcN > 0;
   const qtyN = justCounting && Number(quantity) > 0 ? Number(quantity) : 0;
   const cprN = justCounting && Number(costPerRound) > 0 ? Number(costPerRound) : 0;
-  const shelfAfter = (match?.quantity ?? 0) + qtyN + (buying ? prN : 0);
+  // What the matching can brings to the total. Just counting against a short can, it counts as 0, because
+  // the number counted is what Save gives (combineInto). Keyed on the mode, so a blank box agrees too.
+  const matchKept = justCounting ? canCount(match?.quantity).shown : (match?.quantity ?? 0);
+  const shelfAfter = matchKept + qtyN + (buying ? prN : 0);
   const costAfter = costPerRoundAfterBuy(
     match?.id ?? null, purchases, sessions,
     match && match.costPerRound > 0 ? match.costPerRound : cprN,
-    (match?.quantity ?? 0) + qtyN,
+    canCount(match?.quantity).shown + qtyN, // a short can is 0 rounds to the average
     buying ? prN : 0, buying ? pcN : 0
   );
+
+  // How far short the can being edited is stored (0 when it is not, or when adding).
+  const shortBy = original ? canCount(original.quantity).short : 0;
 
   const fail = (p: NonNullable<SaveProblem>) => setProblem((prev) => blocked(prev, p));
   function checkNumbers(): { qty: number; cpr: number; pr: number; pc: number } | null {
@@ -234,7 +256,9 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
       revealProblem('ammo-purch-err', {}); return null;
     }
     setProblem(null);
-    return { qty, cpr, pr, pc };
+    // A short can with its count box left empty keeps its stored count (Save, Combine and Keep Separate
+    // all pass through here). Substituted after the negative-number test above, which is for typed text.
+    return { qty: original ? editedCanQuantity(quantity, qty, original.quantity) : qty, cpr, pr, pc };
   }
 
   /** The "Buying it now?" section saves a real Ammo Purchase linked to the can. */
@@ -277,7 +301,9 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
     const n = checkNumbers();
     if (!n) { setDupe(null); return; }
     const now = Date.now();
-    const merged = combinedCan(other, { quantity: n.qty, costPerRound: n.cpr });
+    // A shelf count typed under "Just counting what I have" sets a short can to the number counted.
+    const kept = !editing && justCounting ? { ...other, quantity: canCount(other.quantity).shown } : other;
+    const merged = combinedCan(kept, { quantity: n.qty, costPerRound: n.cpr });
     const extraNotes = notes.trim() && notes.trim() !== other.notes ? notes.trim() : '';
     const keptCan = stampUpdate({
       ...other,
@@ -364,6 +390,16 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
         </label>
         {editing && (
           <>
+            {/* Information, not a problem with what was typed: no alert role and no aria-invalid. */}
+            {shortBy > 0 && (
+              // The wrapper keeps this message with the count box below it: without it the shared style rule for a
+              // message that follows a field pulls it up against Bullet type.
+              <div style={{ marginTop: 20 }}>
+                <InlineProblem kind="field" role="" id="ammo-quantity-short">
+                  {`This can is ${shortBy.toLocaleString()} ${shortBy === 1 ? 'round' : 'rounds'} short: more rounds have come off it than were ever put on. If you bought more, add the purchase under Costs & Purchases. If not, type the number that is on your shelf (0 if it is empty).`}
+                </InlineProblem>
+              </div>
+            )}
             <label className={`field${problem?.field === 'quantity' ? ' invalid' : ''}`}>Rounds on hand (live count)
               <input
                 ref={quantityFieldRef}
@@ -372,7 +408,7 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
                 value={quantity}
                 onChange={(e) => { setQuantity(e.target.value); if (problem?.field === 'quantity') setProblem(null); }}
                 aria-invalid={problem?.field === 'quantity' || undefined}
-                aria-describedby={problem?.field === 'quantity' ? 'ammo-quantity-err' : undefined} />
+                aria-describedby={[shortBy > 0 ? 'ammo-quantity-short' : '', problem?.field === 'quantity' ? 'ammo-quantity-err' : ''].filter(Boolean).join(' ') || undefined} />
             </label>
             <FieldProblem id="ammo-quantity-err" problem={problem} field="quantity" />
             <p className="report-note">
@@ -474,13 +510,15 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
             {match && (
               <p className="report-note" style={{ marginTop: 0 }}>
                 This is the {ammoLabel(match)} can you already track
-                ({(match.quantity || 0).toLocaleString()} rounds on hand) — Save will
+                ({onHandText(match.quantity)}) — Save will
                 offer to put this on it.
               </p>
             )}
             <div className="row">
               <span className="label">Rounds on the shelf</span>
-              <span className="value">{shelfAfter.toLocaleString()}</span>
+              <span className="value">
+                {canCount(shelfAfter).short > 0 ? roundsFigure(shelfAfter) : shelfAfter.toLocaleString()}
+              </span>
             </div>
             <div className="row">
               <span className="label">Average cost per round</span>
@@ -509,8 +547,7 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
       {dupe && (
         <Sheet title="You Already Track This Ammo" onClose={() => setDupe(null)}>
           <p className="report-note" style={{ marginBottom: 12 }}>
-            {ammoLabel(dupe)} is already on your shelf with {(dupe.quantity || 0).toLocaleString()} rounds
-            on hand. Combine the two into one can? Rounds add together, the cost per round
+            {ammoLabel(dupe)} is already on your shelf with {onHandText(dupe.quantity)}. Combine the two into one can? Rounds add together, the cost per round
             averages across only the rounds that have a known cost (a can with no cost set
             won't pull the average toward $0), and {original ? 'every session and purchase that used this can follows along' : 'nothing else changes'}.
           </p>

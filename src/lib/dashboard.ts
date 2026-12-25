@@ -2,6 +2,7 @@
 // Drives the Home screen's stat grid, Rounds by Month chart, training-gap
 // alert, and self-rating trend alert.
 
+import { canCount } from './canCount.ts';
 import type { Session, Match, Ammunition, Firearm, DrillDef, DrillResult, GunCategory } from './types.ts';
 import { sessionRounds, totalRounds } from './stats.ts';
 import { dayKey } from './dates.ts';
@@ -211,7 +212,8 @@ export function dashboardStats(
   const liveSessions = sessions.filter(isLiveSession).length;
   const drySessions = sessions.filter(isDrySession).length;
   const totalSess = sessions.filter(s => !s.planned).length;
-  const ammoInventory = ammo.reduce((s, a) => s + (a.quantity || 0), 0);
+  // A short can (stored below zero) counts as 0 rounds, never as a minus.
+  const ammoInventory = ammo.reduce((s, a) => s + canCount(a.quantity).shown, 0);
 
   // Classification: find all divisions, pick the one with the highest average.
   const divs = [...new Set(classifiers.map(c => c.division).filter(Boolean))];

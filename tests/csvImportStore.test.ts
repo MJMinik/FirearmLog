@@ -527,7 +527,7 @@ test('removing that import puts exactly those rounds back, and no more', async (
   assert.equal(await quantityOf('am-1'), 1000, 'undo has to land back where the import found it');
 });
 
-test('a can holding less than the import uses empties, and comes back to what it held', async () => {
+test('a can holding less than the import uses goes short, and comes back to what it held', async () => {
   await clearAllData();
   await putOne('ammunition', can('am-1', 100));
   await commitImportBatch({
@@ -536,27 +536,25 @@ test('a can holding less than the import uses empties, and comes back to what it
     firearms: [gun('fa-b-clamp', 'b-clamp')],
     counts: COUNTS, now: 1,
   });
-  assert.equal(await quantityOf('am-1'), 0, 'a can cannot go below zero');
+  assert.equal(await quantityOf('am-1'), -50, 'the can is short by what it did not hold');
   await undoImportBatch('b-clamp');
-  // Measured at 150 before this: the commit could only take the 100 that were
-  // there, and the undo handed back the 150 the rows asked for, so 50 rounds
-  // appeared that were never bought and never fired.
-  assert.equal(await quantityOf('am-1'), 100, 'undo hands back what the commit took, not what it asked for');
+  // The commit took all 150, so undo hands all 150 back and lands on 100.
+  assert.equal(await quantityOf('am-1'), 100, 'undo hands back what the commit took');
 });
 
 test('a year of history against a small can does not multiply it', async () => {
   await clearAllData();
   await putOne('ammunition', can('am-1', 100));
   // The ordinary shape of this feature, not an extreme one: importing a long
-  // back-log against today's on-hand count reaches the floor almost every time.
+  // back-log against today's on-hand count leaves the can short almost every time.
   const sessions = Array.from({ length: 10 }, (_, i) => sessionUsing(`se-y${i}`, 'b-year', 'am-1', 150));
   await commitImportBatch({
     batchId: 'b-year', filename: 'log.csv', sessions,
     firearms: [gun('fa-b-year', 'b-year')], counts: COUNTS, now: 1,
   });
-  assert.equal(await quantityOf('am-1'), 0);
+  assert.equal(await quantityOf('am-1'), -1400);
   await undoImportBatch('b-year');
-  assert.equal(await quantityOf('am-1'), 100, '1500 rounds were asked for and 100 were there');
+  assert.equal(await quantityOf('am-1'), 100, '1500 rounds came off and 1500 go back');
 });
 
 // ---------------------------------------------------------------------------
@@ -666,7 +664,7 @@ test('D-3: undoImportBatch restores against the can\'s CURRENT quantity, not a v
 // commit and an undo that disagreed by some amount, and both were shipped with
 // a test that could not reach the disagreement: the first because the two
 // directions shared a function, the second because the fixture used a can far
-// larger than the import. A round trip over a grid that straddles the floor
+// larger than the import. A round trip over a grid that straddles zero
 // cannot be passed by an asymmetric pair, whichever direction a future change
 // breaks.
 const ROUND_TRIP_ROUNDS = [0, 1, 99, 100, 101, 150, 1500];
@@ -684,8 +682,8 @@ for (const start of [0, 1, 50, 100, 999, 1000]) {
       });
       const afterCommit = await quantityOf('am-1');
       assert.equal(
-        afterCommit, Math.max(0, start - rounds),
-        `a can of ${start} used for ${rounds} rounds has to read ${Math.max(0, start - rounds)}`,
+        afterCommit, start - rounds,
+        `a can of ${start} used for ${rounds} rounds has to read ${start - rounds}`,
       );
       await undoImportBatch(batchId);
       assert.equal(
@@ -767,11 +765,10 @@ test('a session moved onto another can hands the rounds back to THAT can', async
   assert.equal(await quantityOf('am-1'), 200, 'and the can they left is not credited twice');
 });
 
-test('a moved can is still held to what the commit could actually take', async () => {
+test('a short can merged away takes its shortfall with it, and undo hands back the whole import', async () => {
   await clearAllData();
-  // The clamp and the move at once: the can the import named held less than the
-  // rows asked for, so 50 of the ask never came off anything and can never go
-  // back, wherever the rest of the rounds have since been moved to.
+  // Short and moved at once: the can the import named held less than the rows
+  // asked for, so it is 50 short when it is combined into the other can.
   await putOne('ammunition', can('am-1', 100));
   await putOne('ammunition', can('am-2', 400));
   await commitImportBatch({
@@ -780,10 +777,41 @@ test('a moved can is still held to what the commit could actually take', async (
     firearms: [gun('fa-b-mv-clamp', 'b-mv-clamp')],
     counts: COUNTS, now: 1,
   });
-  assert.equal(await quantityOf('am-1'), 0);
+  assert.equal(await quantityOf('am-1'), -50);
 
-  // Combine am-1 into am-2: nothing left on am-1 to carry over, and the session
-  // is repointed. The usage still reads 150 rounds; only 100 ever came off.
+  // Combine am-1 into am-2: the stored counts add (400 and -50), and the session
+  // is repointed.
+  const sessions = await getAll<Session>('sessions');
+  const repointed = repointAmmoUsage(sessions, 'am-1', 'am-2').map((change) => ({
+    ...sessions.find((s) => s.id === change.id)!, ammoUsage: change.ammoUsage,
+  }));
+  await applyAmmoMerge({
+    keptCan: can('am-2', 350), sessions: repointed, purchases: [], deleteCanId: 'am-1',
+  });
+
+  await undoImportBatch('b-mv-clamp');
+  assert.equal(await quantityOf('am-2'), 500, 'all 150 go back: 100 and 400 is what was owned');
+});
+
+test('an older record on a can since merged away still hands back only what it took', async () => {
+  await clearAllData();
+  await putOne('ammunition', can('am-1', 100));
+  await putOne('ammunition', can('am-2', 400));
+  await commitImportBatch({
+    batchId: 'b-old-mv', filename: 'log.csv',
+    sessions: [sessionUsing('se-old-mv', 'b-old-mv', 'am-1', 150)],
+    firearms: [gun('fa-b-old-mv', 'b-old-mv')],
+    counts: COUNTS, now: 1,
+  });
+  // The record and the can as a build that stopped a can at zero left them: 150 asked, 100 taken.
+  const history = await getImportHistory();
+  await putOne('meta', {
+    key: 'csvImportHistory',
+    value: history.map((e) => ({ ...e, ammoDeducted: [{ ammoId: 'am-1', requested: 150, taken: 100 }] })),
+  } as never);
+  await putOne('ammunition', can('am-1', 0));
+
+  // Combine am-1 into am-2: nothing on am-1 to carry over, and the session is repointed.
   const sessions = await getAll<Session>('sessions');
   const repointed = repointAmmoUsage(sessions, 'am-1', 'am-2').map((change) => ({
     ...sessions.find((s) => s.id === change.id)!, ammoUsage: change.ammoUsage,
@@ -792,8 +820,30 @@ test('a moved can is still held to what the commit could actually take', async (
     keptCan: can('am-2', 400), sessions: repointed, purchases: [], deleteCanId: 'am-1',
   });
 
-  await undoImportBatch('b-mv-clamp');
+  await undoImportBatch('b-old-mv');
   assert.equal(await quantityOf('am-2'), 500, 'the 100 that came off go back, not the 150 asked for');
+});
+
+// R13: an import's own record of what it took, written by a build that stopped a
+// can at zero, is still used exactly as written.
+test('an older record that took less than it asked hands back only what it took', async () => {
+  await clearAllData();
+  await putOne('ammunition', can('am-1', 100));
+  await commitImportBatch({
+    batchId: 'b-old', filename: 'log.csv',
+    sessions: [sessionUsing('se-old', 'b-old', 'am-1', 150)],
+    firearms: [gun('fa-b-old', 'b-old')],
+    counts: COUNTS, now: 1,
+  });
+  // Rewrite the record and the can the way the earlier build left them.
+  const history = await getImportHistory();
+  await putOne('meta', {
+    key: 'csvImportHistory',
+    value: history.map((e) => ({ ...e, ammoDeducted: [{ ammoId: 'am-1', requested: 150, taken: 100 }] })),
+  } as never);
+  await putOne('ammunition', can('am-1', 0));
+  await undoImportBatch('b-old');
+  assert.equal(await quantityOf('am-1'), 100, 'the 100 that came off go back, not the 150 asked for');
 });
 
 test('a PLANNED imported session moves no stock, in either direction', async () => {
@@ -863,10 +913,8 @@ test('undoing an import that is already gone changes nothing and does not throw'
 
 test('the 51st import does not make the 1st un-removable', async () => {
   await clearAllData();
-  // THE CAN HOLDS LESS THAN THE FIRST IMPORT ASKS FOR. Seeded at 1000 against
-  // 150 rounds, this test could not reach the defect at all: the clamp is the
-  // only reason a rebuilt entry's missing ledger matters, and a roomy can never
-  // clamps. 100 against 150 is the shape where it bites.
+  // THE CAN HOLDS LESS THAN THE FIRST IMPORT ASKS FOR: 100 against 150, so the
+  // import leaves it short and a rebuilt entry's missing ledger is visible.
   await putOne('ammunition', can('am-1', 100));
   await commitImportBatch({
     batchId: 'b-old-1', filename: 'file-1.csv',
@@ -874,7 +922,7 @@ test('the 51st import does not make the 1st un-removable', async () => {
     firearms: [gun('fa-b-old-1', 'b-old-1')],
     counts: COUNTS, now: 1,
   });
-  assert.equal(await quantityOf('am-1'), 0, 'the can gave up the 100 it had, not the 150 asked for');
+  assert.equal(await quantityOf('am-1'), -50, 'all 150 came off, so the can is 50 short');
   for (let i = 2; i <= 51; i++) await importOne(`b-old-${i}`, `file-${i}.csv`);
 
   const history = await getImportHistory();
@@ -903,10 +951,10 @@ test('the 51st import does not make the 1st un-removable', async () => {
   assert.ok(has(await getAll('sessions'), 'se-b-old-51'), 'the newer imports are untouched');
 
   // Measured at 150 before this: the fallback put the whole ASK back on a can
-  // that had only ever given up 100, which is defect B a second time and 50
-  // rounds out of nowhere. An entry with no record of what it took now changes
-  // no count at all.
-  assert.equal(await quantityOf('am-1'), 0, 'nothing may be invented from an entry that recorded nothing');
+  // that had only ever given up 100 (builds that stopped a can at zero), which
+  // is defect B a second time and 50 rounds out of nowhere. An entry with no
+  // record of what it took changes no count at all.
+  assert.equal(await quantityOf('am-1'), -50, 'nothing may be invented from an entry that recorded nothing');
   assert.equal(result.ammoLeftAlone, true, 'and the screen is told, so it can say so');
 });
 

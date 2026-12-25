@@ -666,17 +666,18 @@ export interface CsvImportCounts extends CsvImportRowCounts {
  * What one deduction ACTUALLY did to one can, written down at the moment it
  * happened.
  *
- * `requested` is what the rows named. `taken` is what came off, which is less
- * whenever the can held less than the rows named, because a can cannot go below
- * zero. The two are recorded separately because the difference is exactly what
- * an undo would otherwise invent: a can of 100 that an import of 150 emptied
- * must come back to 100, never to 150.
+ * `requested` is what the rows named. `taken` is what came off. A can may go
+ * below zero, so this build records the two as equal. An earlier build stopped a
+ * can at zero and recorded a smaller `taken` when the can held less than the
+ * rows named; such a record is still used as written, because the difference is
+ * exactly what an undo would otherwise invent.
  */
 export interface RealisedDeduction {
   ammoId: string;
   /** Rounds the sessions named for this can. */
   requested: number;
-  /** Rounds that actually came off it. Never more than it held. */
+  /** Rounds that came off it. In a record from an earlier build, never more than
+   *  it held. */
   taken: number;
 }
 
@@ -692,9 +693,8 @@ export interface CsvImportHistoryEntry {
    *
    * Optional because two kinds of entry have none: one written by a build from
    * before this was recorded, and one rebuilt from the log by
-   * batchesMissingFromHistory after it fell off the capped list. Both fall back
-   * to the older, requested-rounds restore, which is what they have always
-   * done; see undoImportBatch.
+   * batchesMissingFromHistory after it fell off the capped list. Undo puts no
+   * rounds back for either, and the screen says so; see undoImportBatch.
    */
   ammoDeducted?: RealisedDeduction[];
 }

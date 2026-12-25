@@ -635,11 +635,10 @@ test('the ammunition line says what comes off and what is left', () => {
   assert.equal(lines[1], 'Removing this import puts back what it took.');
 });
 
-// MEASURED FALSE, both sentences of it: a can of 100 that an import of 150
-// empties was described as losing 150 and, in the next line, as getting 150
-// back. It loses 100, and 100 is what comes back. The words move with the
-// arithmetic because both now come from deductUsageFromStock.
-test('a can with less in it than the rows ask for is described by what actually comes off', () => {
+// The words move with the arithmetic because both come from deductUsageFromStock:
+// a can of 100 that an import of 150 takes from goes 50 short, shows 0, and
+// removing the import puts the 150 back.
+test('a can with less in it than the rows ask for is described as going short', () => {
   const can = { ...ammo('am1', 'Range Brand'), quantity: 100 };
   const result = plan(
     'Date,Gun,Rounds,Ammo\n2026-03-04,Apollo,150,Range Brand\n',
@@ -647,13 +646,34 @@ test('a can with less in it than the rows ask for is described by what actually 
     { firearms: [gun('f1', 'Apollo')], sessions: [], ammunition: [can] },
   );
   const lines = ammoEffectLines(result.sessions, [can]);
-  assert.match(lines[0], /100 rounds come off/);
-  assert.match(lines[0], /leaving 0/);
-  assert.doesNotMatch(lines[0], /150/, 'the asking figure is not what comes off');
+  assert.match(lines[0], /150 rounds come off/);
+  assert.match(lines[0], /leaving 0\./);
   // The shortfall is said out loud rather than left as a number that does not add up.
-  assert.match(lines[1], /name 150 rounds for that can/);
-  assert.match(lines[1], /50 more than it holds/);
+  assert.equal(lines[1], 'These rows name 150 rounds for that can, which holds 100. The can will show 0 rounds, 50 short, until you add the purchase or correct the count.');
   assert.equal(lines[2], 'Removing this import puts back what it took.');
+});
+
+test('a can that is already short is described as going further short', () => {
+  const can = { ...ammo('am1', 'Range Brand'), quantity: -50 };
+  const result = plan(
+    'Date,Gun,Rounds,Ammo\n2026-03-04,Apollo,150,Range Brand\n',
+    { ...SESSION_MAP, Ammo: 'ammo' },
+    { firearms: [gun('f1', 'Apollo')], sessions: [], ammunition: [can] },
+  );
+  const lines = ammoEffectLines(result.sessions, [can]);
+  assert.match(lines[0], /150 rounds come off, leaving 0\./);
+  assert.equal(lines[1], 'These rows name 150 rounds for that can, which is already 50 short. It will show 0 rounds, 200 short, until you add the purchase or correct the count.');
+});
+
+test('one round is printed as "1 round", not "1 rounds"', () => {
+  const can = { ...ammo('am1', 'Range Brand'), quantity: 0 };
+  const result = plan(
+    'Date,Gun,Rounds,Ammo\n2026-03-04,Apollo,1,Range Brand\n',
+    { ...SESSION_MAP, Ammo: 'ammo' },
+    { firearms: [gun('f1', 'Apollo')], sessions: [], ammunition: [can] },
+  );
+  const lines = ammoEffectLines(result.sessions, [can]);
+  assert.equal(lines[1], 'These rows name 1 round for that can, which holds 0. The can will show 0 rounds, 1 short, until you add the purchase or correct the count.');
 });
 
 test('a planned session moves no stock, and the line does not claim it does', () => {
