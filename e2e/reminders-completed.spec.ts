@@ -696,6 +696,7 @@ test.describe('fields a save must not drop', () => {
     await openReminders(page);
     await openReminder(page, 'E2E Keep Dates');
     const main = page.getByRole('main');
+    await expect(main.getByLabel('Title', { exact: true })).toHaveValue('E2E Keep Dates'); // the record has loaded
     await main.getByLabel('Notes').fill('edited note');
     await bottomSave(main).click();
     await expect(main.getByRole('heading', { name: 'Reminders' }).first()).toBeVisible();
@@ -707,14 +708,19 @@ test.describe('fields a save must not drop', () => {
   test('editing a Gun Maintenance entry keeps the reminder it came from', async ({ page }) => {
     await seedDemoNoReminders(page);
     const gunId = await gunIdByName(page, GUN);
-    await putRecords(page, 'maintenance', [entryRec('ma-e2e-keep', { firearmId: gunId, type: 'other', reminderId: 'rm-e2e-nobody', date: dayOffset(-2) })]);
+    await putRecords(page, 'maintenance', [entryRec('ma-e2e-keep', { firearmId: gunId, type: 'other', reminderId: 'rm-e2e-nobody', date: dayOffset(-2), notes: 'keep-me' })]);
     await openReminders(page);
     const completed = await openCompleted(page);
     await completed.getByRole('button', { name: new RegExp(`^${GUN}: Other`) }).first().click();
     const main = page.getByRole('main');
     await expect(main.getByRole('heading', { name: /^Edit Work/ })).toBeVisible();
+    // The form fills its boxes when the record arrives; typing before that is overwritten, and a Save before that
+    // writes a second entry instead of changing this one. Wait for the stored value to show first.
+    await expect(main.getByLabel('Notes')).toHaveValue('keep-me');
     await main.getByLabel('Notes').fill('edited in gun maintenance');
     await bottomSave(main).click();
+    // The save is finished only once the app is back on Reminders; reading the store before that reads the old record.
+    await expect(main.getByRole('heading', { name: 'Reminders' }).first()).toBeVisible();
     const m = (await readStore(page, 'maintenance')).find((x) => x.id === 'ma-e2e-keep')!;
     expect(m.notes).toBe('edited in gun maintenance');
     expect(m.reminderId).toBe('rm-e2e-nobody');
@@ -962,9 +968,11 @@ test.describe('Completed with no reminders, and where Back lands', () => {
     const day = (n: number) => new RegExp(escRe(formatDayKey(dayOffset(n))));
 
     await openRow(new RegExp(`^${GUN}: Field Strip.*${day(-2).source}`));
+    await expect(main.getByLabel('Notes')).toHaveValue('save-me'); // the record has loaded
     await main.getByLabel('Notes').fill('saved');
     await bottomSave(main).click();
     await expect(heading).toBeVisible();
+    expect((await readStore(page, 'maintenance')).find((m) => m.id === 'ma-e2e-s')!.notes).toBe('saved');
 
     await openRow(new RegExp(`^${GUN}: Field Strip.*${day(-3).source}`));
     await main.getByRole('button', { name: 'Cancel' }).first().click();
@@ -977,10 +985,13 @@ test.describe('Completed with no reminders, and where Back lands', () => {
     expect((await readStore(page, 'maintenance')).find((m) => m.id === 'ma-e2e-d')).toBeUndefined();
 
     await openRow(/^E2e gone gun work/);
+    await expect(main.getByLabel('Notes')).toHaveValue('gone-gun'); // the record has loaded
     await main.getByLabel('Notes').fill('saved gone');
     await bottomSave(main).click();
     await expect(heading).toBeVisible();
-    expect((await readStore(page, 'maintenance')).find((m) => m.id === 'ma-e2e-g')!.notes).toBe('saved gone');
+    const after = await readStore(page, 'maintenance');
+    expect(after.find((m) => m.id === 'ma-e2e-g')!.notes).toBe('saved gone');
+    expect(after.filter((m) => m.notes === 'saved gone' || m.notes === 'saved')).toHaveLength(2); // changed in place, no second entry
   });
 });
 

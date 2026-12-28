@@ -257,6 +257,8 @@ test.describe('one battery verdict — the optic badge and the battery reminder 
     await expect(main.locator('.row').filter({ hasText: 'Linked optic' })).toContainText('MarkDone Optic');
     await expect(main.getByText("Mark done also adds today's date to this optic's battery log.")).toBeVisible();
     await main.getByRole('button', { name: 'Mark done' }).click();
+    // Mark done has finished writing only once the app is back on Reminders; a slow machine navigated away first.
+    await expect(main.getByRole('heading', { name: 'Reminders' }).first()).toBeVisible();
 
     await gotoSection(page, 'Optics');
     await expandOptic(page, 'MarkDone Optic');
