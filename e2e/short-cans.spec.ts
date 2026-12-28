@@ -166,6 +166,12 @@ test.describe('A can may go short', () => {
       'This can is 50 rounds short: more rounds have come off it than were ever put on. If you bought more, add the purchase under Costs & Purchases. If not, type the number that is on your shelf (0 if it is empty).',
     );
     await expect(page.locator('#ammo-quantity-short')).not.toHaveAttribute('role', 'alert');
+    // Decision 141: the can still saves, so the line is the bold amber style, not the red problem style with its icon.
+    await expect(page.locator('#ammo-quantity-short')).toHaveClass(/(^|\s)report-note(\s|$)/);
+    await expect(page.locator('#ammo-quantity-short')).toHaveClass(/(^|\s)warn(\s|$)/);
+    await expect(page.locator('#ammo-quantity-short')).not.toHaveClass(/field-error|form-problem/);
+    await expect(page.locator('#ammo-quantity-short svg')).toHaveCount(0);
+    await expect(page.locator('#ammo-quantity-input')).toHaveAttribute('aria-describedby', /ammo-quantity-short/);
     const box = page.getByLabel('Rounds on hand (live count)');
     await expect(box).toHaveValue('');
     await expect(box).not.toHaveAttribute('aria-invalid', 'true');

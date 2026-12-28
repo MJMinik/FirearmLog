@@ -390,14 +390,15 @@ export function AmmoForm({ id, onSaved, onCancel, onDirtyChange, onSaverChange }
         </label>
         {editing && (
           <>
-            {/* Information, not a problem with what was typed: no alert role and no aria-invalid. */}
+            {/* Information, not a problem with what was typed, and the can still saves: the bold amber style the
+                session form's short-can line uses (decision 141), never the red problem style. No alert role and
+                no aria-invalid; the count box points at it with aria-describedby. */}
             {shortBy > 0 && (
-              // The wrapper keeps this message with the count box below it: without it the shared style rule for a
-              // message that follows a field pulls it up against Bullet type.
+              // The wrapper's top margin keeps this line with the count box below it rather than with Bullet type.
               <div style={{ marginTop: 20 }}>
-                <InlineProblem kind="field" role="" id="ammo-quantity-short">
+                <p id="ammo-quantity-short" className="report-note warn" style={{ marginTop: 0, marginBottom: 12 }}>
                   {`This can is ${shortBy.toLocaleString()} ${shortBy === 1 ? 'round' : 'rounds'} short: more rounds have come off it than were ever put on. If you bought more, add the purchase under Costs & Purchases. If not, type the number that is on your shelf (0 if it is empty).`}
-                </InlineProblem>
+                </p>
               </div>
             )}
             <label className={`field${problem?.field === 'quantity' ? ' invalid' : ''}`}>Rounds on hand (live count)
