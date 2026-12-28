@@ -174,7 +174,7 @@ function buildFullTour(isDesktop: boolean): TourStep[] {
     {
       title: 'Reports',
       view: { kind: 'reports' },
-      body: `You'll find printable reports under ${at('Reports')}: round count, costs, competition season, training summary, malfunctions, maintenance history, and an insurance inventory with your guns' photos. There's also a one-session report on each session. Each opens a clean printable page — use your browser's "Save as PDF" to keep a copy.`,
+      body: `You'll find printable reports under ${at('Reports')}: round count, costs, competition season, training summary, malfunctions, maintenance history, and an insurance inventory with your guns' photos. There's also a one-session report on each session, and a one-gun maintenance history on each gun with work logged. Each opens a clean printable page — use your browser's "Save as PDF" to keep a copy.`,
     },
     {
       title: 'Sync — phone & desktop',

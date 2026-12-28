@@ -13,6 +13,7 @@ import { MatchDetail, MatchForm } from './ui/MatchScreens.tsx';
 import { StageScoresScreen } from './ui/StageScoresScreen.tsx';
 import { GunDetail } from './ui/GunDetail.tsx';
 import { GunForm } from './ui/GunForm.tsx';
+import { GunWorkScreen } from './ui/GunWorkScreen.tsx';
 import { SessionForm } from './ui/SessionForm.tsx';
 import { DrillsScreen, DrillForm } from './ui/DrillsScreen.tsx';
 import { DrillHistoryScreen } from './ui/DrillHistoryScreen.tsx';
@@ -387,7 +388,13 @@ export function App() {
       onEditMaintenance={(eid) => push({ kind: 'maint-form', gunId: v.id, id: eid })}
       onOpenReference={(rid) => push({ kind: 'reference-detail', id: rid })}
       onOpenOptic={(oid, fid) => push({ kind: 'optic-form', id: oid, firearmId: fid })}
+      onSeeAllWork={() => push({ kind: 'gun-work', id: v.id })}
       onRemoved={(deleted) => { refresh(); if (deleted) replace({ kind: 'guns' }); }} />;
+  } else if (view?.kind === 'gun-work') {
+    const v = view;
+    content = <GunWorkScreen id={v.id} refreshKey={refreshKey}
+      onBack={back}
+      onEditEntry={(eid) => push({ kind: 'maint-form', gunId: v.id, id: eid, fromAllWork: true })} />;
   } else if (view?.kind === 'gun-form') {
     const v = view;
     content = <GunForm id={v.id}
@@ -490,7 +497,7 @@ export function App() {
     const v = view;
     content = <MaintenanceForm gunId={v.gunId} id={v.id}
       onCancel={back}
-      onSaved={() => { refresh(); if (v.fromReminders) back(); else replace({ kind: 'gun-detail', id: v.gunId }); }}
+      onSaved={() => { refresh(); if (v.fromReminders || v.fromAllWork) back(); else replace({ kind: 'gun-detail', id: v.gunId }); }}
       onDirtyChange={reportFormDirty} onSaverChange={reportFormSaver} />;
   } else if (view?.kind === 'reminders') {
     content = <RemindersScreen refreshKey={refreshKey} onBack={back} open={push} />;

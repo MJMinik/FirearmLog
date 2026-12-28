@@ -22,8 +22,19 @@ function escapeHtml(s: string): string {
   }[c] ?? c));
 }
 
+// Only a cell with a very long unbroken run (a pasted address or part number) may
+// break mid-word. Allowed on every cell, it also splits dates and short words.
+// A cell in a column headed "Date" stays on one line: squeezed beside a wide Notes
+// column, a date otherwise prints as "Sep 1," over "2026" in every row. Only a short
+// cell, so a date stored in some other, longer form can still wrap.
+function cellHtml(c: string, dateColumn: boolean): string {
+  const cls = /\S{30}/.test(c) ? 'long' : dateColumn && c.length <= 20 ? 'nw' : '';
+  return `<td${cls ? ` class="${cls}"` : ''}>${escapeHtml(c)}</td>`;
+}
+
 function sectionHtml(s: ReportSection): string {
-  const parts: string[] = ['<div class="sec">'];
+  // A long table has to run over pages: held whole, it would be pushed off page 1.
+  const parts: string[] = [s.table && s.table.rows.length ? '<div class="sec has-table">' : '<div class="sec">'];
   if (s.heading) parts.push(`<div class="sec-title">${escapeHtml(s.heading)}</div>`);
   if (s.note) parts.push(`<div class="note">${escapeHtml(s.note)}</div>`);
   if (s.rows && s.rows.length) {
@@ -33,7 +44,7 @@ function sectionHtml(s: ReportSection): string {
   }
   if (s.table && s.table.rows.length) {
     parts.push('<table><thead><tr>' + s.table.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('') + '</tr></thead><tbody>'
-      + s.table.rows.map((row) => '<tr>' + row.map((c) => `<td>${escapeHtml(c)}</td>`).join('') + '</tr>').join('')
+      + s.table.rows.map((row) => '<tr>' + row.map((c, i) => cellHtml(c, s.table!.headers[i] === 'Date')).join('') + '</tr>').join('')
       + '</tbody></table>');
   }
   if (s.images && s.images.length) {
@@ -58,12 +69,18 @@ export function buildReportHtml(title: string, subtitle: string, sections: Repor
     .header h1 { font-size: 18pt; }
     .header .meta { font-size: 10pt; color: #555; margin-top: 4px; }
     .sec { margin-bottom: 20px; page-break-inside: avoid; }
+    .sec.has-table { page-break-inside: auto; break-inside: auto; }
+    .has-table .sec-title, .has-table .note { page-break-after: avoid; break-after: avoid; }
+    .has-table thead { display: table-header-group; }
+    .has-table tr { page-break-inside: avoid; break-inside: avoid; }
     .sec-title { font-size: 10pt; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: #222; margin-bottom: 8px; }
     .note { font-size: 10pt; color: #555; margin-bottom: 8px; }
     .rows .r { display: flex; justify-content: space-between; padding: 5px 2px; border-bottom: 0.5px solid #e5e5e5; font-size: 10.5pt; }
     .rows .l { color: #333; } .rows .v { color: #111; font-weight: 500; text-align: right; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; font-size: 10pt; padding: 6px 8px; border-bottom: 1px solid #ddd; vertical-align: top; }
+    td.long { overflow-wrap: anywhere; }
+    td.nw { white-space: nowrap; }
     th { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .5px; color: #666; border-bottom: 1.5px solid #888; }
     .imgs { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; align-items: flex-start; }
     .imgfig { margin: 0; width: 240px; }

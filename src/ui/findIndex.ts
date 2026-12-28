@@ -151,8 +151,8 @@ export const FIND_INDEX: FindEntry[] = [
     phone: 'tab bar → Home → Firearm Status', desktop: 'sidebar → Home → Firearm Status', landing: 'FirearmLog' },
 
   // ── Your Gear ─────────────────────────────────────────────────────────────
-  { id: 'guns', kind: 'screen', name: 'Guns', group: G.gear, go: { view: { kind: 'guns' } }, icon: 'gun', also: ['gun-detail', 'gun-form'],
-    words: ['guns', 'gun', 'firearms', 'pistols', 'rifles', 'my guns', 'add a gun', 'serial number', 'round count per gun', 'lifetime rounds', 'gun photos', 'retire a gun', 'sold a gun'],
+  { id: 'guns', kind: 'screen', name: 'Guns', group: G.gear, go: { view: { kind: 'guns' } }, icon: 'gun', also: ['gun-detail', 'gun-form', 'gun-work'],
+    words: ['guns', 'gun', 'firearms', 'pistols', 'rifles', 'my guns', 'add a gun', 'serial number', 'round count per gun', 'lifetime rounds', 'gun photos', 'retire a gun', 'sold a gun', 'all work', 'work history'],
     phone: 'More → Guns', desktop: 'sidebar → Your Gear → Guns', landing: 'Guns' },
   { id: 'optics', kind: 'screen', name: 'Optics', group: G.gear, go: { view: { kind: 'optics' } }, icon: 'optic', also: ['optic-form'],
     words: ['optics', 'optic', 'red dot', 'dot', 'sight', 'sights', 'scope', 'battery', 'battery log', 'change battery', 'rmr', 'holosun', 'zero'],

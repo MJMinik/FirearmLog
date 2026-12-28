@@ -21,8 +21,7 @@ import { buildCostsView } from '../lib/costsView.ts';
 import { allClassifications, personalRecords, formatDrillScore } from '../lib/dashboard.ts';
 import { goalStats } from '../lib/goals.ts';
 import { ratePerThousand } from '../lib/trends.ts';
-import { maintenanceAlerts } from '../lib/maintenance.ts';
-import { buildRefLookup } from '../lib/referenceData.ts';
+import { allGunsMaintenanceData, oneGunMaintenanceData } from '../lib/maintenanceReport.ts';
 import { buildReportHtml, type ReportSection } from '../lib/reports.ts';
 import { reportImageUrls } from './reportImages.ts';
 import { isOwned } from '../lib/gunStatus.ts';
@@ -85,7 +84,8 @@ export function reportFailed(win: Window): void {
   try { win.document.body.textContent = 'Sorry — could not build this report. Please try again.'; } catch { /* window already closed */ }
 }
 
-const gunName = (d: ReportBundle, id: string) => d.firearms.find((f) => f.id === id)?.name ?? '—';
+// A permanently deleted gun reads "(removed)", as it does in Maintenance History.
+const gunName = (d: ReportBundle, id: string) => labelOrRemoved(d.firearms, id, (f) => f.name, '—');
 
 export function roundCountReport(d: ReportBundle): ReportResult {
   const perGun = d.firearms.map((f) => [
@@ -221,16 +221,12 @@ export function malfunctionsReport(d: ReportBundle): ReportResult {
 }
 
 export function maintenanceReport(d: ReportBundle): ReportResult {
-  const refOf = buildRefLookup(d.references);
-  const due = maintenanceAlerts(d.firearms, refOf, d.sessions, d.matches, d.maintenance, new Date());
-  const recent = [...d.maintenance].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 25);
-  return { title: 'Maintenance History', subtitle: `As of ${formatDayKey(todayKey())}`, sections: [
-    { heading: 'Due / Approaching', rows: due.length
-      ? due.map((a) => ({ label: `${a.gunName} — ${a.item.label}`, value: a.item.level === 'due' ? 'Due' : 'Soon' }))
-      : [{ label: 'Nothing due', value: '✓' }] },
-    { heading: 'Recent Work', table: { headers: ['Date', 'Gun', 'Type', 'Notes'],
-      rows: recent.map((m) => [m.date ? formatDayKey(m.date) : '—', gunName(d, m.firearmId), m.type || '—', m.notes || '']) } }
-  ] };
+  return allGunsMaintenanceData(d, new Date());
+}
+
+/** One gun's history, launched from its All Work screen rather than the list. */
+export function oneGunMaintenanceReport(d: ReportBundle, gunId: string): ReportResult {
+  return oneGunMaintenanceData(d, gunId, new Date());
 }
 
 export async function insuranceReport(d: ReportBundle): Promise<ReportResult> {
@@ -270,7 +266,7 @@ export const REPORTS: {
   { label: 'Competition Season', desc: 'Matches, finishes, classification', build: seasonReport },
   { label: 'Training Summary', desc: 'Sessions, rounds, PRs, goals', build: trainingSummaryReport },
   { label: 'Malfunctions', desc: 'By gun, type, ammo, magazine; rate per 1,000', build: malfunctionsReport },
-  { label: 'Maintenance History', desc: "What's due + recent work", build: maintenanceReport },
+  { label: 'Maintenance History', desc: "What's due + all work", build: maintenanceReport },
   { label: 'Insurance Inventory', desc: 'Guns, serials, photos', build: insuranceReport }
 ];
 

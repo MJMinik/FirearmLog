@@ -15,7 +15,10 @@ export type View =
   | { kind: 'maintenance' }
   // `fromReminders`: opened from a row in Reminders > Completed, so Save, Delete and Cancel all return there
   // (the same idea as the session form's fromLogList).
-  | { kind: 'maint-form'; gunId: string; id?: string; fromReminders?: true }
+  // `fromAllWork`: the same, for a row on a gun's All Work screen.
+  | { kind: 'maint-form'; gunId: string; id?: string; fromReminders?: true; fromAllWork?: true }
+  // Every work entry for one gun; `id` is the gun.
+  | { kind: 'gun-work'; id: string }
   | { kind: 'reminders' }
   | { kind: 'reminder-form'; id?: string; templateKey?: string; firearmId?: string; opticId?: string }
   | { kind: 'malfunctions' }

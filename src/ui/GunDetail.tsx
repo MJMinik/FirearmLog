@@ -22,11 +22,12 @@ import { Sheet } from './Sheet.tsx';
 import { GunRemoveSheet } from './GunRemoveSheet.tsx';
 import { gunStatus, isActive, statusBadge } from '../lib/gunStatus.ts';
 
-export function GunDetail({ id, onEdit, onBack, onLogMaintenance, onEditMaintenance, onOpenReference, onOpenOptic, onRemoved, refreshKey }: {
+export function GunDetail({ id, onEdit, onBack, onLogMaintenance, onEditMaintenance, onOpenReference, onOpenOptic, onSeeAllWork, onRemoved, refreshKey }: {
   id: string; onEdit: () => void; onBack: () => void;
   onLogMaintenance: () => void; onEditMaintenance: (entryId: string) => void;
   onOpenReference: (refId: string) => void;
   onOpenOptic: (opticId?: string, firearmId?: string) => void;
+  onSeeAllWork: () => void;
   onRemoved: (deleted: boolean) => void;
   refreshKey: number;
 }) {
@@ -198,7 +199,7 @@ export function GunDetail({ id, onEdit, onBack, onLogMaintenance, onEditMaintena
           <>
             <h2 style={{ marginTop: 16 }}>Recent Work</h2>
             {history.slice(0, 5).map((m) => (
-              <button className="row-tap" key={m.id} onClick={() => onEditMaintenance(m.id)}>
+              <button className="row-tap work-row" key={m.id} onClick={() => onEditMaintenance(m.id)}>
                 <span className="label">
                   {maintLabel(m.type)}
                   {(m.partsReplaced || m.notes) && (
@@ -208,6 +209,10 @@ export function GunDetail({ id, onEdit, onBack, onLogMaintenance, onEditMaintena
                 <span className="value">{formatDayKey(m.date)} ›</span>
               </button>
             ))}
+            <button className="row-tap" onClick={onSeeAllWork}>
+              <span className="label">See all work</span>
+              <span className="value" aria-hidden="true">›</span>
+            </button>
           </>
         )}
       </div>

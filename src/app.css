@@ -1134,6 +1134,15 @@ h2.disclosure-h2 { margin: 0; font-size: inherit; font-weight: inherit; }
 .row-tap:last-child { border-bottom: none; }
 .row-tap .label { flex: 1; }
 .row-tap .value { color: var(--text-dim); text-align: right; flex-shrink: 0; }
+/* A work entry's row (a gun's Recent Work and All Work). Its note is free text, and one
+   long unbroken run (a pasted address or part number) would otherwise push the date
+   off the card, where the screen's clipping hides it: so the label may break a run.
+   At large text sizes the date and the words cannot share a line at all; the row then
+   wraps, the words take the first line whole and the date drops to its own, at the right.
+   The 6em basis is what stops the label being squeezed to a letter a line instead. */
+.work-row { flex-wrap: wrap; }
+.work-row .label { flex: 1 1 6em; min-width: 0; overflow-wrap: anywhere; }
+.work-row .value { margin-left: auto; }
 /* An unavailable menu row (e.g. an export with nothing logged yet). It keeps
    `aria-disabled` rather than the native attribute so it stays focusable and a
    screen reader announces it (decision 19) — which means the VISUAL state has

@@ -13,7 +13,7 @@ import { InfoTip } from './InfoTip.tsx';
 import { FormProblem } from './FormProblem.tsx';
 import { ScreenError, ScreenLoading } from './ScreenState.tsx';
 
-const BLOCKED_MSG = 'Pop-ups blocked — please allow pop-ups and try again.';
+export const BLOCKED_MSG = 'Pop-ups blocked — please allow pop-ups and try again.';
 
 export function ReportsScreen({ refreshKey, onBack, popupBlocked }: {
   refreshKey: number; onBack: () => void;
@@ -74,7 +74,7 @@ export function ReportsScreen({ refreshKey, onBack, popupBlocked }: {
           </button>
         ))}
       </div>
-      <p className="report-note">A single-session report is on each session — open a session and tap "Session Report".</p>
+      <p className="report-note">A single-session report is on each session — open a session and tap "Session Report". A gun with work logged has its own maintenance history: open the gun, tap "See all work", then "Print History".</p>
     </div>
   );
 }
