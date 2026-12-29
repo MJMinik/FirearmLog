@@ -195,3 +195,33 @@ test('an entry with a list or an object where text belongs reads as blank and st
   assert.doesNotThrow(() => buildReportHtml(one.title, one.subtitle, one.sections));
   assert.doesNotThrow(() => allGunsMaintenanceData(d, new Date(2026, 5, 1)));
 });
+
+test('one gun: the line under the title leads with make, model and caliber, never the serial number', () => {
+  const named = (over: Record<string, unknown>) => ({ ...gun('g1', 'Blue'), serialNumber: 'SN-12345', ...over }) as unknown as Firearm;
+  const sub = (over: Record<string, unknown>) =>
+    oneGunMaintenanceData(data({ firearms: [named(over)] }), 'g1', NOW).subtitle;
+  const asOf = `As of ${formatDayKey('2026-12-28')}`;
+  assert.equal(sub({ manufacturer: 'Shadow Systems', model: 'DR920', caliber: '9mm' }), `Shadow Systems DR920 · 9mm · ${asOf}`);
+  assert.equal(sub({ manufacturer: '', model: 'DR920', caliber: '' }), `DR920 · ${asOf}`);
+  assert.equal(sub({ manufacturer: ' ', model: '', caliber: ' 9mm ' }), `9mm · ${asOf}`);
+  assert.equal(sub({ manufacturer: '', model: '', caliber: '' }), asOf);
+  assert.equal(sub({ manufacturer: {}, model: [], caliber: 7 }), asOf); // junk from a hand-edited file reads as blank
+  const r = oneGunMaintenanceData(data({ firearms: [named({ manufacturer: 'Shadow Systems', model: 'DR920', caliber: '9mm' })] }), 'g1', NOW);
+  assert.ok(!buildReportHtml(r.title, r.subtitle, r.sections).includes('SN-12345'));
+});
+
+// Search words are shared ranking: on the Guns entry these two pulled the single word
+// "service" away from Gun Maintenance. So "service record" sits on Gun Maintenance (whose
+// help tip points on to a gun's "See all work") and "service history" on Reports (whose
+// note does the same), and every older query keeps the screen it opened before.
+test('Find a screen: the service words reach a screen that points to the one-gun history, and move nothing else', () => {
+  const top = (q: string) => searchFindEntries(q, findEntries())[0]?.id;
+  assert.equal(top('service record'), 'maintenance');
+  assert.equal(top('service history'), 'reports');
+  assert.equal(top('service'), 'maintenance');
+  assert.equal(top('gunsmith'), 'maintenance');
+  assert.equal(top('maintenance history'), 'reports');
+  assert.equal(top('print'), 'reports');
+  assert.equal(top('work history'), 'guns');
+  assert.equal(top('history'), 'progress-drill-history');
+});

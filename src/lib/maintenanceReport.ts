@@ -63,7 +63,17 @@ export function oneGunMaintenanceData(d: MaintenanceReportData, gunId: string, n
       table: { headers: ['Date', 'Optic', 'Notes'],
         rows: batteries.map((b) => [dateCell(b.date), b.optic, b.notes]) } });
   }
-  return { title: `Maintenance History: ${text(gun.name)}`, subtitle: `As of ${formatDayKey(todayKey(now))}`, sections };
+  // The title carries the shooter's own name for the gun, which may say nothing of what
+  // it is ("Blue"). A page handed to a gunsmith or a buyer has to tie itself to the gun
+  // in front of them, so the line under the title leads with make, model and caliber.
+  // Blank parts are left out. The serial number is deliberately not printed: this page
+  // gets passed around.
+  const what = [
+    [text(gun.manufacturer).trim(), text(gun.model).trim()].filter(Boolean).join(' '),
+    text(gun.caliber).trim()
+  ].filter(Boolean);
+  const subtitle = [...what, `As of ${formatDayKey(todayKey(now))}`].join(' · ');
+  return { title: `Maintenance History: ${text(gun.name)}`, subtitle, sections };
 }
 
 export function allGunsMaintenanceData(d: MaintenanceReportData, now: Date): MaintenanceReportResult {

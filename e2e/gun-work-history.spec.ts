@@ -218,6 +218,13 @@ test.describe('One gun: all work', () => {
     expect(bigText).toEqual([true, true, true]);
   });
 
+  test('the Gun Maintenance help tip points to a gun\'s full history', async ({ page }) => {
+    await seed(page, 1);
+    await gotoSection(page, 'Gun Maintenance');
+    await main(page).getByRole('button', { name: 'Help for Gun Maintenance' }).click();
+    await expect(page.getByText('For one gun\'s full history, open the gun and tap "See all work".')).toBeVisible();
+  });
+
   test('a gun with no work entry has no row', async ({ page }) => {
     await seed(page, 1);
     await openGun(page, BARE);
@@ -249,7 +256,8 @@ test.describe('One gun: all work', () => {
     await openAllWork(page);
     const report = await openReport(page, () => printButton(page).click());
     await expect(report.locator('h1')).toHaveText(`Maintenance History: ${GUN}`, { timeout: 15_000 });
-    await expect(report.locator('.meta')).toContainText('As of ');
+    // The fixture gun has a caliber and no make or model: the line under the title leads with what the gun is.
+    await expect(report.locator('.meta')).toHaveText(/^9mm · As of /);
     await expect(report.locator('.sec-title')).toHaveText(['All Work', 'Optic Battery Changes']);
     const work = report.locator('table').first();
     await expect(work.locator('th')).toHaveText(['Date', 'What was done', 'Done by', 'Parts replaced', 'Notes']);

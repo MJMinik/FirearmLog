@@ -183,7 +183,7 @@ export const FIND_INDEX: FindEntry[] = [
 
   // ── Records ───────────────────────────────────────────────────────────────
   { id: 'maintenance', kind: 'screen', name: 'Gun Maintenance', group: G.records, go: { view: { kind: 'maintenance' } }, icon: 'maintenance', also: [],
-    words: ['maintenance', 'gun maintenance', 'cleaning', 'cleaned', 'log a cleaning', 'i cleaned my gun', 'upkeep', 'service', 'gunsmith', 'work done', 'recent work', 'recoil spring', 'recoil spring change', 'changed my recoil spring'],
+    words: ['maintenance', 'gun maintenance', 'cleaning', 'cleaned', 'log a cleaning', 'i cleaned my gun', 'upkeep', 'service', 'service record', 'gunsmith', 'work done', 'recent work', 'recoil spring', 'recoil spring change', 'changed my recoil spring'],
     phone: 'More → Gun Maintenance', desktop: 'sidebar → Records → Gun Maintenance', landing: 'Gun Maintenance' },
   { id: 'reminders', kind: 'screen', name: 'Reminders', group: G.records, go: { view: { kind: 'reminders' } }, icon: 'reminder', also: ['reminder-form'],
     words: ['reminders', 'reminder', 'remind me', 'overdue', 'due dates', 'schedule', 'standard reminders', 'clean every', 'battery reminder', 'coming up', 'later'],
@@ -198,7 +198,7 @@ export const FIND_INDEX: FindEntry[] = [
     words: ['log a purchase', 'add purchase', 'buy', 'bought', 'i bought', 'new purchase', 'gear purchase', 'range fee', 'match fee', 'holster', 'belt', 'bought a gun', 'firearm purchase', 'expense'],
     phone: 'More → Costs & Purchases → + Add Purchase', desktop: 'sidebar → Records → Costs & Purchases → + Add Purchase', landing: 'Add Purchase' },
   { id: 'reports', kind: 'screen', name: 'Reports', group: G.records, go: { view: { kind: 'reports' } }, icon: 'reports', also: [],
-    words: ['reports', 'report', 'print', 'printable', 'pdf', 'save as pdf', 'round count report', 'costs report', 'competition season', 'training summary', 'maintenance history', 'insurance inventory', 'insurance', 'parts report', 'session report'],
+    words: ['reports', 'report', 'print', 'printable', 'pdf', 'save as pdf', 'round count report', 'costs report', 'competition season', 'training summary', 'maintenance history', 'service history', 'insurance inventory', 'insurance', 'parts report', 'session report'],
     phone: 'More → Reports', desktop: "sidebar → Records → Reports, or the menu bar's Reports menu", landing: 'Reports' },
 
   // ── App & Data ────────────────────────────────────────────────────────────

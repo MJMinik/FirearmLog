@@ -62,7 +62,7 @@ export function MaintenanceOverview({ refreshKey, onBack, openGun, logFor }: {
         <button className="back-btn section-back" onClick={onBack}>‹ Back</button>
         <span />
       </Navbar>
-      <h1 className="large-title">Gun Maintenance <InfoTip title="Gun Maintenance">Cleaning and parts work per gun, against each gun's schedule. Home warns you when something's due. Once a few recent sessions are logged, rounds-based items also show roughly when they'll come due at your pace. Want a custom schedule or care steps? Create a guide in the Care Guides section and link it to the gun.</InfoTip></h1>
+      <h1 className="large-title">Gun Maintenance <InfoTip title="Gun Maintenance">Cleaning and parts work per gun, against each gun's schedule. Home warns you when something's due. Once a few recent sessions are logged, rounds-based items also show roughly when they'll come due at your pace. Want a custom schedule or care steps? Create a guide in the Care Guides section and link it to the gun. For one gun's full history, open the gun and tap "See all work".</InfoTip></h1>
       {ownedGuns(firearms).length === 0 && (
         <p className="empty">No guns yet — add a gun on the Guns screen to track its maintenance.</p>
       )}
